@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+  <style>
+    .finding { margin: 6px 12px; padding: 8px; border: 1px solid var(--pc-border, #8886); border-radius: 6px; }
+    .finding.active { outline: 2px solid var(--pc-accent, #4f9cff); }
+    .finding .rule { font-size: 11px; opacity: 0.7; }
+    .finding .title { font-weight: 600; margin: 2px 0; }
+    .finding .detail { font-size: 12px; opacity: 0.85; margin-bottom: 6px; }
+    .finding .row { display: flex; gap: 6px; }
+    #selection { margin: 6px 12px; padding: 8px; border: 1px solid var(--pc-accent, #4f9cff); border-radius: 6px; }
+    #selection .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    #selection .title.tool { font-weight: 500; font-size: 12px; margin-top: 10px; }
+    #selection .options { margin-top: 4px; }
+    #selection .options pc-row { margin: 0; }
+    details.setup { margin: 4px 12px; }
+    details.setup summary { cursor: pointer; font-size: 12px; opacity: 0.85; }
+    #selection .hint { font-size: 12px; opacity: 0.8; }
+    .footer { margin: 12px; font-size: 11px; opacity: 0.7; }
+    #status { margin: 4px 12px; }
+  </style>
+</head>
+<body>
+  <div id="selection"></div>
+  <details class="setup" id="setup">
+  <summary id="setup-summary" data-tx="Print setup">Print setup</summary>
+  <pc-row label="Print direction" data-tx="Print direction">
+    <pc-segmented id="up" value="+Z">
+      <button value="+X">+X</button><button value="-X">-X</button>
+      <button value="+Y">+Y</button><button value="-Y">-Y</button>
+      <button value="+Z">+Z</button><button value="-Z">-Z</button>
+    </pc-segmented>
+  </pc-row>
+  <pc-row label="Layer height" data-tx="Layer height"><pc-number id="layer" kind="length" value="0.2" min="0.01" step="0.05"></pc-number></pc-row>
+  <pc-row label="Nozzle" data-tx="Nozzle"><pc-number id="nozzle" kind="length" value="0.4" min="0.1" step="0.1"></pc-number></pc-row>
+  <pc-row label="Fillet radius" data-tx="Fillet radius"><pc-number id="fillet" kind="length" value="2" min="0.1" step="0.5"></pc-number></pc-row>
+  <pc-row label="Chamfer size" data-tx="Chamfer size"><pc-number id="chamfer" kind="length" value="0.6" min="0.1" step="0.1"></pc-number></pc-row>
+  <pc-row label="Overhang limit" data-tx="Overhang limit"><pc-number id="overhang" kind="angle" value="45" min="1" max="89" step="5"></pc-number></pc-row>
+  </details>
+  <div class="actions"><button class="primary" id="scan" data-tx="Scan">Scan</button></div>
+  <p class="note" id="status"></p>
+  <div id="findings"></div>
+  <p class="footer">
+    Rules: <a href="https://blog.rahix.de/design-for-3d-printing" target="_blank" rel="noopener">Design for 3D printing</a> by Rahix.
+    Ideas from the FusedFilamentDesign addon by Rahix (LGPL-2.1-or-later).
+  </p>
+  <script src="panel.js"></script>
+</body>
+</html>

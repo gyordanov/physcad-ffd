@@ -1,0 +1,15 @@
+{
+  "id": "com.platformis.print-advisor",
+  "name": "Print Advisor",
+  "version": "0.1.0",
+  "author": "Platformis",
+  "description": "Fused Filament Design for PhysCAD: scans a body for 3D-printing design problems (rules from Rahix's Design for 3D printing) and fixes them with native, editable timeline features.",
+  "apiVersion": 1,
+  "main": "main.js",
+  "icon": "icon.svg",
+  "permissions": ["model.read", "model.write", "view", "ui"],
+  "ui": [{ "id": "panel", "title": "Print Advisor", "html": "panel.html", "place": "right", "width": 340, "height": 420 }],
+  "license": "LGPL-2.1-or-later",
+  "copyright": "Print Advisor contributors; ideas and rule data from the FusedFilamentDesign addon by Rahix (LGPL-2.1-or-later)",
+  "devIgnore": ["src/**", "tests/**", "scripts/**", "docs/**", ".cache/**", "README.md"]
+}

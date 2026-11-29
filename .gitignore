@@ -1,0 +1,4 @@
+.cache/
+dist/
+# local notes, not part of the project
+docs/physcad-plugin-api-notes.md
