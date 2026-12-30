@@ -2,6 +2,7 @@
 import { fmt } from "../core/vec.js";
 import { ruleInfo } from "../core/rules.js";
 import { faceFeature, featureOwners } from "../core/overhang.js";
+import { readDocument } from "../host/fix-groups.js";
 import { SEAM_ANGLE, seamRefusal } from "../core/seam.js";
 import { findCounterbores } from "../core/counterbore.js";
 import { holeFloors } from "./r4-1-zip-tie.js";
@@ -19,7 +20,7 @@ export function seamHoleRefusal(hole, up, owners, holes) {
 
 /** One "tool" item per vertical, complete, open round hole that no plugin fix made and no seam teardrop sits on. */
 export async function seamTeardropOffers({ host, body, holes, profile }) {
-  const owners = featureOwners(await host.run("document.get", {}));
+  const owners = featureOwners(await readDocument(host));
   const info = ruleInfo(SEAM_RULE_ID);
   const items = [];
   for (const hole of holes) {

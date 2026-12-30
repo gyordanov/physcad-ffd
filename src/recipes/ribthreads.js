@@ -5,6 +5,7 @@ import {
   RIB_COUNT, RIB_TAPER_DEG, findRibSize, pickRibSize, ribParams, ribGeometry, checkHoleFits, ribCutArea, entranceGeometry,
 } from "../core/ribthreads.js";
 import { loadHole } from "../rules/holes.js";
+import { groupFix } from "../host/fix-groups.js";
 import { cutAlongHole, rollbackSketch, rollbackFinished } from "./hole-sketch.js";
 
 export const RIBTHREADS_RECIPE_ID = "ribthreads";
@@ -49,7 +50,7 @@ export function ribRingRegions(profiles, want) {
   return pieces.size === RIB_COUNT ? [...pieces.values()].map((p) => p.region) : null;
 }
 
-export async function applyRibThreads({ host, body, face, size, rotation = 0, engagement, ribDiameter, profile }) {
+export async function applyRibThreads({ host, body, face, size, rotation = 0, engagement, ribDiameter, profile, groupName }) {
   const hole = await loadHole(host, body, face, profile.up);
   if (!hole.complete) throw new Error(`Face ${face} is not a full round hole (a hole that already has ribs, a teardrop or a roof is not one)`);
   const entry = chooseEntry(hole, profile.up);
@@ -178,10 +179,10 @@ export async function applyRibThreads({ host, body, face, size, rotation = 0, en
       }
     }
 
-    const name = `Rib threads ${row.name} (R5.4)`;
-    const group = await host.run("timeline.group", { ids, name });
+    const name = groupName ?? `Rib threads ${row.name} (R5.4)`;
+    const group = await groupFix(host, { ids, name, kind: "ribthreads", rule: "R5.4" });
     return {
-      group: group.group, name, size: row.name, face, body, sketches: ids.filter((id) => id === sketchId || id === leadSketch),
+      group, name, size: row.name, face, body, sketches: ids.filter((id) => id === sketchId || id === leadSketch),
       extrudes, dimensions, rotation: rot, leadIn,
     };
   } catch (err) {

@@ -4,6 +4,7 @@ import { fmt } from "../core/vec.js";
 import { classifyHole } from "../core/classify.js";
 import { roofArea, roofPoints, roofGeometry } from "../core/roof.js";
 import { loadHole } from "../rules/holes.js";
+import { groupFix } from "../host/fix-groups.js";
 import { openHoleSketch, addFlanks, cutAlongHole, rollbackSketch, pinKind } from "./hole-sketch.js";
 
 export const ROOF_RECIPE_ID = "roof";
@@ -62,8 +63,8 @@ export async function applyRoofBridge({ host, body, face, overhang = 45, clearan
 
     const extrude = await cutAlongHole(host, { body, sketchId, region: region.region, far, length: hole.length, what: "roof" });
     const name = `Roof bridge Ø${fmt(hole.diameter)} (R2.2)`;
-    const group = await host.run("timeline.group", { ids: [sketchId, extrude.id], name });
-    return { group: group.group, name, sketch: sketchId, extrude: extrude.id, face, body, overhang, clearance, up2d: up2 };
+    const group = await groupFix(host, { ids: [sketchId, extrude.id], name, kind: "roof", rule: "R2.2" });
+    return { group, name, sketch: sketchId, extrude: extrude.id, face, body, overhang, clearance, up2d: up2 };
   } catch (err) {
     await rollbackSketch(host, state);
     throw err;

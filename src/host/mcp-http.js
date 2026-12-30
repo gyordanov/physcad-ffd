@@ -6,11 +6,12 @@ const FORBIDDEN =
   /^(document\.(save|saveAs|saveAll|open|openRecent|load|autosaveNow)|file\.|app\.|plugins\.|plugin\.|settings\.|tab\.switch|edit\.applyOps)/;
 
 // The only plugins.* commands tests may use: list (read-only) and run, which is limited to this plugin's
-// own commands, never its `open` (that command opens a panel), and written only in the scratch tab.
+// own commands, never `open` / `openScan` (they open a panel) or `outlines` (it changes the person's remembered choice),
+// and written only in the scratch tab.
 const PLUGIN_ID = "com.platformis.print-advisor";
 const PLUGIN_READ_ONLY = /^plugins\.list$/;
 const PLUGIN_WRITE = /^plugins\.run$/;
-const OWN_COMMAND = new RegExp(`^plugin\\.${PLUGIN_ID.replace(/\./g, "\\.")}\\.(?!open$)[A-Za-z][A-Za-z0-9]*$`);
+const OWN_COMMAND = new RegExp(`^plugin\\.${PLUGIN_ID.replace(/\./g, "\\.")}\\.(?!(?:open|openScan|outlines)$)[A-Za-z][A-Za-z0-9]*$`);
 
 export class GuardError extends Error {}
 
@@ -65,7 +66,7 @@ export function createMcpHost({ url = "http://127.0.0.1:47173/mcp" } = {}) {
     },
     async run(command, args = {}) {
       if (PLUGIN_WRITE.test(command) && !OWN_COMMAND.test(String(args.command))) {
-        throw new GuardError(`plugins.run is limited to ${PLUGIN_ID} commands other than open (got ${args.command})`);
+        throw new GuardError(`plugins.run is limited to ${PLUGIN_ID} commands other than open, openScan and outlines (got ${args.command})`);
       }
       if (PLUGIN_READ_ONLY.test(command)) return rpc(toMcp(command), args);
       if (!PLUGIN_WRITE.test(command) && FORBIDDEN.test(command)) throw new GuardError(`Command ${command} is forbidden in tests`);

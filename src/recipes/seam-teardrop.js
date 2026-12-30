@@ -3,6 +3,7 @@
 import { vdot, vscale, fmt } from "../core/vec.js";
 import { teardropPoints, tipArea } from "../core/teardrop.js";
 import { SEAM_ANGLE, SEAM_VOLUME_TOL, checkSeamAngle, rotationUp, cornerPin, normalizeRotation, seamVolume } from "../core/seam.js";
+import { groupFix, readDocument } from "../host/fix-groups.js";
 import { featureOwners } from "../core/overhang.js";
 import { loadHole, analyzeAllHoles } from "../rules/holes.js";
 import { seamHoleRefusal } from "../rules/r2-3-seam-teardrop.js";
@@ -66,12 +67,12 @@ export function tipRegions(profiles, want) {
   return [...byCentroid.values()];
 }
 
-export async function applySeamTeardrop({ host, body, face, angle = SEAM_ANGLE, rotation = 0, doubleSided = false, profile }) {
+export async function applySeamTeardrop({ host, body, face, angle = SEAM_ANGLE, rotation = 0, doubleSided = false, profile, groupName }) {
   checkSeamAngle(angle);
   if (!Number.isFinite(rotation)) throw new Error("rotation must be a number of degrees");
   const deg = normalizeRotation(rotation);
   const hole = await loadHole(host, body, face, profile.up);
-  const owners = featureOwners(await host.run("document.get", {}));
+  const owners = featureOwners(await readDocument(host));
   const refusal = seamHoleRefusal(hole, profile.up, owners, await analyzeAllHoles(host, body, profile.up));
   if (refusal) throw new Error(refusal);
   const entry = seamEntry(hole, profile.up);
@@ -115,15 +116,15 @@ export async function applySeamTeardrop({ host, body, face, angle = SEAM_ANGLE, 
       throw new Error(`The seam teardrop did not cut as designed (removed ${fmt(removed)} mm³ of ${fmt(expected)}): the corner meets another cavity or leaves the body`);
     }
 
-    const name = `Seam teardrop Ø${fmt(hole.diameter)} (R2.3)`;
-    const group = await host.run("timeline.group", { ids, name });
+    const name = groupName ?? `Seam teardrop Ø${fmt(hole.diameter)} (R2.3)`;
+    const group = await groupFix(host, { ids, name, kind: "seamTeardrop", rule: "R2.3" });
     const basis = sketchBasis(created.frame);
     const dir = (d) => {
       const u = rotationUp(d);
       return basis.x.map((_, i) => basis.x[i] * u[0] + basis.y[i] * u[1]);
     };
     return {
-      group: group.group, name, sketch: sketchId, extrude: extrude.id, face, body, angle, rotation: deg, doubleSided,
+      group, name, sketch: sketchId, extrude: extrude.id, face, body, angle, rotation: deg, doubleSided,
       corners: corners.map(dir), volume: expected,
       dimensions: { angle: made[0].angleId, rotation: made.map((m) => m.rotationId) },
     };

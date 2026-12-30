@@ -2,6 +2,7 @@
 // direction by more than the limit (ffd_overhang), apart from what R2.1, R2.2 and R3.5 own.
 import { fmt } from "../core/vec.js";
 import { ruleInfo } from "../core/rules.js";
+import { readDocument } from "../host/fix-groups.js";
 import { classifyHole } from "../core/classify.js";
 import { analyseEdges } from "../core/edges.js";
 import { featureOwners, overhangCandidates, needsSamples, samplePoints, steepFaces, findLedges, FLAT_DEG } from "../core/overhang.js";
@@ -20,7 +21,7 @@ export async function loadOverhangModel({ host, body, profile, limit, holes = []
   const res = await host.run("inspect.body", { body, maxFaces: MAX_FACES });
   const faces = res.faces || [];
   const edges = res.edges || [];
-  const owners = featureOwners(await host.run("document.get", {}));
+  const owners = featureOwners(await readDocument(host));
   const bed = analyseEdges({ edges, faces, up: profile.up });
   const rounded = bed.bottomRounded.flatMap((e) => e.faces).filter((n) => !bed.bedFaces.includes(n));
   const walls = holes.filter((h) => classifyHole(h.axis, profile.up).kind === "horizontal" && (h.complete || h.hasTeardrop)).map((h) => h.name);

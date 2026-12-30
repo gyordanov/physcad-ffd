@@ -4,6 +4,7 @@ import { fmt } from "../core/vec.js";
 import { classifyHole } from "../core/classify.js";
 import { tipArea } from "../core/teardrop.js";
 import { loadHole } from "../rules/holes.js";
+import { groupFix } from "../host/fix-groups.js";
 import { openHoleSketch, addFlanks, cutAlongHole, rollbackSketch } from "./hole-sketch.js";
 
 export const RECIPE_ID = "teardrop";
@@ -36,8 +37,8 @@ export async function applyTeardrop({ host, body, face, angle = 90, profile }) {
 
     const extrude = await cutAlongHole(host, { body, sketchId, region: region.region, far, length: hole.length, what: "teardrop" });
     const name = `Teardrop Ø${fmt(hole.diameter)} (R2.2)`;
-    const group = await host.run("timeline.group", { ids: [sketchId, extrude.id], name });
-    return { group: group.group, name, sketch: sketchId, extrude: extrude.id, face, body, angle, up2d: up2 };
+    const group = await groupFix(host, { ids: [sketchId, extrude.id], name, kind: "teardrop", rule: "R2.2" });
+    return { group, name, sketch: sketchId, extrude: extrude.id, face, body, angle, up2d: up2 };
   } catch (err) {
     await rollbackSketch(host, state);
     throw err;

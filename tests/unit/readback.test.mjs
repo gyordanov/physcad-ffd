@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editKindOfName, editableGroups, readChannelSketch, readRibSketches, readSeamSketch } from "../../src/core/readback.js";
+import { editKindOfName } from "../../src/core/fix-groups.js";
+import { editableGroups, readChannelSketch, readRibSketches, readSeamSketch } from "../../src/core/readback.js";
 import { ribEditOptions, seamOptions, zipTieOptions } from "../../src/core/options.js";
 
 const line = (id, a, b, construction) => ({ kind: "line", id, a, b, ...(construction ? { construction: true } : {}) });

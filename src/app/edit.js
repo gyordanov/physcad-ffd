@@ -1,8 +1,10 @@
 // Editing an applied fix: the options are read back from its group's sketches, and an edit rebuilds the group through
 // the recipe. The old group is only suppressed while the new one is built, so a refusal leaves the document untouched.
-import { editableGroups, readChannelSketch, readRibSketches, readSeamSketch } from "../core/readback.js";
+import { fixGroups, editableGroups, readChannelSketch, readRibSketches, readSeamSketch } from "../core/readback.js";
 import { zipTieOptions, ribEditOptions, seamOptions } from "../core/options.js";
+import { isEditableKind, personalName } from "../core/fix-groups.js";
 import { ruleInfo } from "../core/rules.js";
+import { readDocument } from "../host/fix-groups.js";
 import { RECIPES } from "../recipes/index.js";
 import { rollbackFinished } from "../recipes/hole-sketch.js";
 
@@ -46,28 +48,43 @@ function optionsOf(c) {
   return zipTieOptions({ width: c.width, thickness: c.thickness, bridge: c.bridge, run: c.rotation });
 }
 
-const ruleOf = (name) => (/\((R\d+\.\d+)\)\s*$/.exec(name) || [])[1];
+/** The "edit" item of one group: its option fields when it has any, else `detail` says why there are none. */
+function editItem(group, { detail, body = null, fixes = [], options = [] }) {
+  return { id: `edit:${group.id}`, kind: "edit", rule: group.rule, title: `Edit: ${group.name}`, detail, url: ruleInfo(group.rule).url, body, faces: [], fixes, options };
+}
+
+async function editForm(host, doc, group) {
+  const current = await readGroup(host, doc, group);
+  return editItem(group, {
+    detail: "Change the options and press Apply changes: the fix is rebuilt in the same group.",
+    body: current.body,
+    fixes: [{ id: "editFix", title: "Apply changes", command: "editFix", args: { group: group.id }, recommended: true }],
+    options: optionsOf(current),
+  });
+}
+
+/** The "edit" item of the fix with this group id; one without options, or that cannot be read back, says so in its detail. */
+export async function fixGroupItem(host, groupId) {
+  const doc = await readDocument(host);
+  const group = fixGroups(doc).find((g) => g.id === groupId);
+  if (!group) throw new Error(`${groupId} is not one of Print Advisor's fixes in this document`);
+  if (!isEditableKind(group.kind)) {
+    return editItem(group, { detail: "This fix has no options to change here. Edit its sketches in the timeline instead, or delete the group and apply a fix again." });
+  }
+  try {
+    return await editForm(host, doc, group);
+  } catch (err) {
+    return editItem(group, { detail: `The options of this fix cannot be changed here: ${err.message}` });
+  }
+}
 
 /** One "edit" item per editable fix group among the picked feature ids; a group that cannot be read back is left out. */
 export async function editItems(host, featureIds) {
-  const doc = await host.run("document.get", {});
+  const doc = await readDocument(host);
   const items = [];
   for (const group of editableGroups(doc, featureIds)) {
     try {
-      const current = await readGroup(host, doc, group);
-      const rule = ruleOf(group.name);
-      items.push({
-        id: `edit:${group.id}`,
-        kind: "edit",
-        rule,
-        title: `Edit: ${group.name}`,
-        detail: "Change the options and press Apply changes: the fix is rebuilt in the same group.",
-        url: ruleInfo(rule).url,
-        body: current.body,
-        faces: [],
-        fixes: [{ id: "editFix", title: "Apply changes", command: "editFix", args: { group: group.id }, recommended: true }],
-        options: optionsOf(current),
-      });
+      items.push(await editForm(host, doc, group));
     } catch {
       /* a fix that cannot be read back is simply not editable here */
     }
@@ -106,7 +123,7 @@ async function rebuild(host, current, args, profile) {
 export async function applyEdit(host, args, profile) {
   const { group: groupId, feature, ...asked } = args || {};
   if (!groupId && !feature) throw new Error("editFix needs `group` (or `feature`, any feature inside the fix's group)");
-  const doc = await host.run("document.get", {});
+  const doc = await readDocument(host);
   const group = editableGroups(doc, [groupId || feature]).find((g) => !groupId || g.id === groupId);
   if (!group) throw new Error(`${groupId || feature} is not one of Print Advisor's fix groups that can be edited`);
   const rules = EDITABLE[group.kind];
@@ -121,7 +138,7 @@ export async function applyEdit(host, args, profile) {
   await host.run("timeline.suppress", { id: group.id, suppressed: true });
   let made;
   try {
-    made = await rebuild(host, current, rebuildArgs(current, changed), profile);
+    made = await rebuild(host, current, { ...rebuildArgs(current, changed), groupName: personalName(group.kind, group.name) }, profile);
     await host.run("timeline.delete", { id: group.id });
   } catch (err) {
     await host.run("timeline.suppress", { id: group.id, suppressed: false }).catch(() => {});

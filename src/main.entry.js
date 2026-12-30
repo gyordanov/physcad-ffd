@@ -3,8 +3,28 @@
 import { createPluginHost } from "./host/plugin-host.js";
 import { setup, scan, suggest, fixTeardrop, fixRoofBridge, fixCounterboreBridges, fixRibThreads, fixSeamTeardrop, addZipTieChannel, addZipTieChannelsAtPoints, editFix, fixFilletVertical, fixChamferBottom, fixChamferUnderside, show } from "./app/actions.js";
 import { createSelectionFeed } from "./app/selection-feed.js";
+import { createPanelLink } from "./app/panel-link.js";
+import { createOutlines, recordBorders } from "./app/outlines.js";
 
+const PANEL = "panel";
 const host = createPluginHost(physcad);
+const panel = createPanelLink((msg) => physcad.ui.sendToPanel(PANEL, msg));
+const outlines = createOutlines({ view: physcad.view, storage: physcad.storage, panel });
+const feed = createSelectionFeed({ host, send: panel.send, isOpen: panel.isOpen });
+
+/** A command that changes the part: afterwards an open panel is told that its findings are out of date. */
+const fixing = (action) => async (args) => {
+  const result = await action(host, args);
+  await panel.send({ type: "changed" }).catch(() => {});
+  return result;
+};
+
+async function scanAndOutline(args) {
+  const recorded = recordBorders(host);
+  const result = await scan(recorded.host, args);
+  await outlines.show(result.findings, recorded.borders).catch(() => {}); // the findings matter more than their outlines
+  return result;
+}
 
 const UP_SCHEMA = {
   description: 'Print direction (the way "up" points while printing): [x,y,z] or "+Z", "-X", ...',
@@ -21,8 +41,8 @@ physcad.commands.register({
   id: "setup",
   title: "Print setup",
   description:
-    "Set the print profile stored in this document: layer height and nozzle diameter (mm), the print direction and the " +
-    "fillet and chamfer sizes (mm), the overhang limit (degrees from vertical) and the zip-tie channel width and thickness (mm). " +
+    "Set the print profile stored in this document as parameters: layer height, nozzle diameter, print direction, fillet and chamfer " +
+    "sizes, overhang limit and zip-tie channel sizes. What is not given stays as it is. " +
     "Use bedFace (the face lying on the print bed) instead of up to derive the direction from a face.",
   params: {
     type: "object",
@@ -46,31 +66,26 @@ physcad.commands.register({
   id: "scan",
   title: "Scan for print problems",
   description:
-    "Scan a body for 3D-printing design problems (R2.2: horizontal round holes without a teardrop or roof; " +
-    "R3.5: counterbores opening toward the bed; R2.1: sharp vertical edges to fillet and sharp edges around the bed face " +
-    "to chamfer, one finding per body and kind with its edge keys under `edges`; R3.1: one finding per body listing the faces that lean below " +
-    "the print direction by more than the overhang limit, with each face's angle under `angles`). Returns {profile, sizes, overhang, findings}; each finding has fixes " +
-    "[{id, title, command, args, recommended}] and `fix`, the recommended one. Without `body` the selected body, " +
-    "else the only visible body, is scanned.",
+    "Scan a body for 3D-printing design problems: R2.2 horizontal round holes, R3.5 counterbores opening toward the bed, R2.1 sharp " +
+    "vertical and bed edges, R3.1 faces that overhang more than the limit. Returns {profile, sizes, overhang, body, findings}; each finding " +
+    "has its faces, edges or angles, `fixes` [{id, title, command, args, recommended}] and `fix`, the recommended one.",
   params: {
     type: "object",
     properties: {
-      body: { type: "string", description: "Body id" },
+      body: { type: "string", description: "Body id (default: the selected body, else the only visible one)" },
       rules: { type: "array", items: { type: "string" }, description: 'Only these rule ids, e.g. ["R2.2","R3.5","R2.1","R3.1"] (default: all)' },
     },
     additionalProperties: false,
   },
-  async run(args) {
-    return scan(host, args);
-  },
+  run: scanAndOutline,
 });
 
 physcad.commands.register({
   id: "fixTeardrop",
   title: "Teardrop a horizontal hole",
   description:
-    "Cut a teardrop top above a horizontal round hole as native, parametric timeline features (a sketch on the hole's " +
-    "entry face plus an extrude cut, grouped). face is the hole's cylindrical face, from a scan finding.",
+    "Cut a teardrop top above a horizontal round hole (rule R2.2) as native, parametric timeline features: a sketch on the hole's " +
+    "entry face plus an extrude cut, grouped.",
   params: {
     type: "object",
     properties: {
@@ -81,7 +96,7 @@ physcad.commands.register({
     required: ["body", "face"],
     additionalProperties: false,
   },
-  run: (args) => fixTeardrop(host, args),
+  run: fixing(fixTeardrop),
 });
 
 physcad.commands.register({
@@ -90,7 +105,7 @@ physcad.commands.register({
   description:
     "Cut a flat-roofed top above a horizontal round hole (rule R2.2, suits larger holes): two flanks tangent to the " +
     "hole at the overhang angle, cut off by a roof perpendicular to the print direction at radius + clearance. " +
-    "Native sketch + extrude cut, grouped; follows the hole's diameter. face is the hole's cylindrical face.",
+    "Native sketch + extrude cut, grouped; follows the hole's diameter.",
   params: {
     type: "object",
     properties: {
@@ -102,7 +117,7 @@ physcad.commands.register({
     required: ["body", "face"],
     additionalProperties: false,
   },
-  run: (args) => fixRoofBridge(host, args),
+  run: fixing(fixRoofBridge),
 });
 
 physcad.commands.register({
@@ -111,7 +126,7 @@ physcad.commands.register({
   description:
     "For a counterbore opening toward the bed (rule R3.5): above its ceiling cut a strip as wide as the small hole " +
     "and as long as the counterbore, one layer high, then a square the size of the small hole, one layer higher. " +
-    "Heights are the document parameter ffd_layer. face is the counterbore's cylindrical face (or its ceiling), from a scan finding.",
+    "Heights are the document parameter ffd_layer. Native sketches + cuts, grouped.",
   params: {
     type: "object",
     properties: {
@@ -121,7 +136,7 @@ physcad.commands.register({
     required: ["body", "face"],
     additionalProperties: false,
   },
-  run: (args) => fixCounterboreBridges(host, args),
+  run: fixing(fixCounterboreBridges),
 });
 
 physcad.commands.register({
@@ -130,14 +145,13 @@ physcad.commands.register({
   description:
     "Thread-forming ribs (rule R5.4): around an existing round hole (any direction, through or blind) cut the ring between " +
     "the hole and the outer circle except three ribs a bolt cuts its own thread into, plus a lead-in at the entrance. " +
-    "Native sketches + extrude cuts bound to the hole, grouped; the sketch dimensions stay editable (ids in the result). " +
-    "face is the hole's cylindrical face. size defaults to the thread whose tapping bore is nearest the hole, else it is required.",
+    "Native sketches + extrude cuts bound to the hole, grouped; the sketch dimensions stay editable (ids in the result).",
   params: {
     type: "object",
     properties: {
       body: { type: "string", description: "Body id" },
       face: { type: "string", description: "The hole's cylindrical face name, e.g. f2:cylinder" },
-      size: { type: "string", description: "Thread size: M3, M4, M5, M6, M8 or 1/4-20 (default: from the hole diameter)" },
+      size: { type: "string", description: "Thread size: M3, M4, M5, M6, M8 or 1/4-20 (default: the one whose tapping bore is nearest the hole; required when none is near)" },
       rotation: { type: "number", description: "Rotation of the ribs in degrees in the entry face's sketch (default 0)" },
       engagement: { type: "number", description: "How far the ribs reach into the thread, mm (default from the size)" },
       ribDiameter: { type: "number", description: "Diameter of each rib's circle, mm (default from the size)" },
@@ -145,20 +159,17 @@ physcad.commands.register({
     required: ["body", "face"],
     additionalProperties: false,
   },
-  run: (args) => fixRibThreads(host, args),
+  run: fixing(fixRibThreads),
 });
 
 physcad.commands.register({
   id: "fixSeamTeardrop",
   title: "Seam teardrop in a vertical hole",
   description:
-    "Give a vertical round hole a corner for the perimeter seam (rule R2.3: \"Use a teardrop shape for vertical holes to avoid " +
-    "inaccuracy due to perimeter seams.\"): a sketch on the hole's entry face with the hole's own circle projected and two flanks " +
-    "tangent to it meeting at `angle` (default 120), cut along the whole hole (through or blind), grouped as \"Seam teardrop Ø<d> (R2.3)\". " +
-    "The sketch is fully constrained and its dimension ids are in the result; editing the angle rebuilds the cut. rotation is the direction " +
-    "the corner points, degrees from the entry face's sketch x axis (default 0); doubleSided adds a second corner opposite the first. " +
-    "face is the hole's cylindrical face. Refused, with nothing left in the timeline, for a hole that is not vertical, not a full circle " +
-    "(already has a seam teardrop, ribs, a teardrop or a roof), made by one of this plugin's fixes, or whose corner does not cut cleanly.",
+    "Give a vertical round hole a corner for the perimeter seam (rule R2.3): two flanks tangent to the hole's projected circle, cut along " +
+    "the whole hole, through or blind. One fully constrained sketch + extrude cut, grouped; dimension ids are in the result. Refused, with " +
+    "nothing left in the timeline, for a hole that is not vertical, not a full circle (it already has a fix), made by one of this plugin's " +
+    "fixes, or whose corner does not cut cleanly.",
   params: {
     type: "object",
     properties: {
@@ -171,38 +182,32 @@ physcad.commands.register({
     required: ["body", "face"],
     additionalProperties: false,
   },
-  run: (args) => fixSeamTeardrop(host, args),
+  run: fixing(fixSeamTeardrop),
 });
 
 physcad.commands.register({
   id: "addZipTieChannel",
   title: "Zip-tie channel",
   description:
-    "Cut a zip-tie channel into a flat face (rule R4.1): half a hollow cylinder lying along the face, so a zip tie enters one rectangular " +
-    "mouth, passes under the surface and leaves by the other. One native sketch (fully constrained, dimension ids in the result) plus one " +
-    "180 degree revolve cut, grouped as \"Zip-tie channel <width>×<thickness> (R4.1)\". width (along the channel's axis) and thickness (the tie's " +
-    "room) default to the document parameters ffd_ziptie_width / ffd_ziptie_thickness (3.5 and 1.5 mm; created when missing) and the " +
-    "channel follows them; an explicit value is a plain number. bridge is the diameter of the material loop the tie wraps (default 2.5), so " +
-    "the channel is bridge + 2 x thickness deep and wide. at is a point [x,y,z] on the face (default: the picked point when the selection " +
-    "carries one, else the face centre); rotation is the angle in degrees from the sketch x axis of the direction the tie runs across " +
-    "the face (the mouths lie on that line). Default: the axis is kept in the layer plane (the tie runs along the in-plane print " +
-    "direction on a side face, 0 on a face square to it) so perimeters bridge across the channel. Refused, with nothing written, when " +
-    "the channel does not fit on the face with a 1 mm border or the body below is thinner than the channel's depth plus 1 mm.",
+    "Cut a zip-tie channel into a flat face (rule R4.1): half a hollow cylinder lying along the face, so a tie enters one mouth, passes " +
+    "under the surface and leaves by the other. One fully constrained sketch + a 180 degree revolve cut, grouped; dimension ids are in the " +
+    "result. Refused, with nothing written, when the channel and a 1 mm border do not fit on the face or the body below is not at least " +
+    "1 mm thicker than the channel is deep.",
   params: {
     type: "object",
     properties: {
       body: { type: "string", description: "Body id" },
       face: { type: "string", description: "A planar face name, e.g. f1:+z" },
       at: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Centre of the channel, a world point on the face (default: picked point or face centre)" },
-      width: { type: "number", description: "Channel width along its axis in mm (default: parameter ffd_ziptie_width, 3.5)" },
-      thickness: { type: "number", description: "Channel thickness in mm (default: parameter ffd_ziptie_thickness, 1.5)" },
-      bridge: { type: "number", description: "Diameter of the bridge the tie wraps, mm (default 2.5)" },
-      rotation: { type: "number", description: "Direction the tie runs across the face, degrees from the sketch x axis (default: keeps the axis in the layer plane)" },
+      width: { type: "number", description: "Channel width along its axis in mm (default: parameter ffd_ziptie_width, 3.5, which the channel then follows; a value given here is fixed)" },
+      thickness: { type: "number", description: "Channel thickness, the room for the tie, in mm (default: parameter ffd_ziptie_thickness, 1.5, followed the same way)" },
+      bridge: { type: "number", description: "Diameter of the material loop the tie wraps, mm (default 2.5); the channel is bridge + 2 x thickness across" },
+      rotation: { type: "number", description: "Direction the tie runs across the face, degrees from the sketch x axis; the mouths lie on that line (default: keeps the channel's axis in the layer plane, so perimeters bridge across it)" },
     },
     required: ["body", "face"],
     additionalProperties: false,
   },
-  run: (args) => addZipTieChannel(host, args),
+  run: fixing(addZipTieChannel),
 });
 
 physcad.commands.register({
@@ -210,35 +215,32 @@ physcad.commands.register({
   title: "Zip-tie channels at sketch points",
   description:
     "Cut one zip-tie channel (rule R4.1, see addZipTieChannel) at each point of a sketch that lies on a planar face of a body, " +
-    "all in ONE feature group named \"Zip-tie channels ×<n> <width>×<thickness> (R4.1)\" (n sketches and n revolve cuts inside it). " +
-    "sketch is the sketch id; points limits it to those point ids (default: every point, construction points included). " +
-    "width, thickness, bridge and rotation are as for addZipTieChannel and apply to every channel. Refused, with nothing left in the " +
-    "timeline, when the sketch has no points, is not on a body's planar face, or any channel does not fit (the message names the point).",
+    "all in one feature group with a sketch and a revolve cut per point. The sizes and rotation apply to every channel. Refused, with " +
+    "nothing left in the timeline, when the sketch has no points, is not on a body's planar face, or a channel does not fit (the " +
+    "message names the point).",
   params: {
     type: "object",
     properties: {
       sketch: { type: "string", description: "Sketch id, e.g. f2" },
-      points: { type: "array", items: { type: "string" }, description: "Point ids to use (default: all points of the sketch)" },
-      width: { type: "number", description: "Channel width along its axis in mm (default: parameter ffd_ziptie_width, 3.5)" },
-      thickness: { type: "number", description: "Channel thickness in mm (default: parameter ffd_ziptie_thickness, 1.5)" },
-      bridge: { type: "number", description: "Diameter of the bridge the tie wraps, mm (default 2.5)" },
-      rotation: { type: "number", description: "Direction the tie runs across the face, degrees from the sketch x axis (default: keeps the axis in the layer plane)" },
+      points: { type: "array", items: { type: "string" }, description: "Point ids to use (default: all points of the sketch, construction points included)" },
+      width: { type: "number", description: "Channel width along its axis in mm (default: parameter ffd_ziptie_width, 3.5, which the channel then follows; a value given here is fixed)" },
+      thickness: { type: "number", description: "Channel thickness, the room for the tie, in mm (default: parameter ffd_ziptie_thickness, 1.5, followed the same way)" },
+      bridge: { type: "number", description: "Diameter of the material loop the tie wraps, mm (default 2.5); the channel is bridge + 2 x thickness across" },
+      rotation: { type: "number", description: "Direction the tie runs across the face, degrees from the sketch x axis; the mouths lie on that line (default: keeps the channel's axis in the layer plane, so perimeters bridge across it)" },
     },
     required: ["sketch"],
     additionalProperties: false,
   },
-  run: (args) => addZipTieChannelsAtPoints(host, args),
+  run: fixing(addZipTieChannelsAtPoints),
 });
 
 physcad.commands.register({
   id: "editFix",
   title: "Edit an applied fix",
   description:
-    "Change the options of a zip-tie channel (R4.1: width, thickness, bridge, rotation; every channel of a points group), rib threads " +
-    "(R5.4: size, rotation) or seam teardrop (R2.3: angle, rotation, doubleSided) that this plugin made. group is the fix's timeline group " +
-    "(feature: any feature inside it). Current values are read from the document; only the options you pass change. The fix is " +
-    "rebuilt in a new group named by the same rule (new sizes in the name) and the old one removed; a refused value changes nothing. " +
-    "Returns the new fix's result plus {changed, replaced, edited}; {changed:false} when nothing differs.",
+    "Change the options of a zip-tie channel (R4.1; every channel of a points group), rib threads (R5.4) or seam teardrop (R2.3) made by this " +
+    "plugin. Only the options you pass change, the others are read from the document. The fix is rebuilt in a new group and the old one " +
+    "removed; a refused value changes nothing. Returns the new fix's result plus {changed, replaced, edited}; {changed:false} when nothing differs.",
   params: {
     type: "object",
     properties: {
@@ -247,14 +249,14 @@ physcad.commands.register({
       width: { type: "number", description: "Zip-tie channel width in mm" },
       thickness: { type: "number", description: "Zip-tie channel thickness in mm" },
       bridge: { type: "number", description: "Zip-tie bridge diameter in mm" },
-      rotation: { type: "number", description: "Direction in degrees (zip-tie run, rib rotation, seam corner direction)" },
-      size: { type: "string", description: "Rib thread size: M3, M4, M5, M6, M8 or 1/4-20" },
+      rotation: { type: "number", description: "Direction in degrees: the zip tie's run, the ribs' rotation or the seam corner's direction" },
+      size: { type: "string", description: "Rib threads: size, M3, M4, M5, M6, M8 or 1/4-20" },
       angle: { type: "number", description: "Seam teardrop corner angle in degrees (20 to 160)" },
       doubleSided: { type: "boolean", description: "Seam teardrop: a second corner opposite the first" },
     },
     additionalProperties: false,
   },
-  run: (args) => editFix(host, args),
+  run: fixing(editFix),
 });
 
 physcad.commands.register({
@@ -262,20 +264,19 @@ physcad.commands.register({
   title: "Round vertical edges",
   description:
     "Fillet the sharp outside edges that run parallel to the print direction (rule R2.1) with one native, editable fillet " +
-    "feature named \"Fillet vertical edges (R2.1)\". The radius is the document parameter ffd_fillet unless `radius` is given. " +
-    "edges (keys from a scan finding) default to all of them. Do this before fixChamferBottom. A radius that does not fit fails " +
+    "feature named \"Fillet vertical edges (R2.1)\". Do this before fixChamferBottom. A radius that does not fit fails " +
     "with nothing left in the timeline.",
   params: {
     type: "object",
     properties: {
       body: { type: "string", description: "Body id" },
       edges: { type: "array", items: { type: "string" }, description: "Edge keys from the finding (default: all vertical edges)" },
-      radius: { type: "number", description: "Radius in mm (default: parameter ffd_fillet)" },
+      radius: { type: "number", description: "Radius in mm, fixed (default: the parameter ffd_fillet, which the fillet then follows)" },
     },
     required: ["body"],
     additionalProperties: false,
   },
-  run: (args) => fixFilletVertical(host, args),
+  run: fixing(fixFilletVertical),
 });
 
 physcad.commands.register({
@@ -283,28 +284,26 @@ physcad.commands.register({
   title: "Chamfer bottom edges",
   description:
     "Chamfer the sharp edges around the face lying on the print bed (rule R2.1) with one native, editable chamfer feature named " +
-    "\"Chamfer bottom edges (R2.1)\"; arcs left by rounded vertical edges are included. The size is the document parameter " +
-    "ffd_chamfer unless `size` is given. edges default to all of them. A size that does not fit fails with nothing left in the timeline.",
+    "\"Chamfer bottom edges (R2.1)\"; arcs left by rounded vertical edges are included. A size that does not fit fails with nothing left in the timeline.",
   params: {
     type: "object",
     properties: {
       body: { type: "string", description: "Body id" },
       edges: { type: "array", items: { type: "string" }, description: "Edge keys from the finding (default: all bottom edges)" },
-      size: { type: "number", description: "Chamfer size in mm (default: parameter ffd_chamfer)" },
+      size: { type: "number", description: "Chamfer size in mm, fixed (default: the parameter ffd_chamfer, which the chamfer then follows)" },
     },
     required: ["body"],
     additionalProperties: false,
   },
-  run: (args) => fixChamferBottom(host, args),
+  run: fixing(fixChamferBottom),
 });
 
 physcad.commands.register({
   id: "fixChamferUnderside",
   title: "Chamfer the underside of a ledge",
   description:
-    "Chamfer the concave corner under a flat ledge (rule R3.1) with a native, editable 45 degree chamfer named " +
-    "\"Chamfer underside (R3.1)\", as wide as the ledge sticks out, so the ledge prints as a slope. Offered when the overhang limit is " +
-    "45 degrees or more and the wall under the ledge is at least as tall as the ledge is wide. faces (from a scan finding) default to all such ledges. " +
+    "Chamfer the concave corner under a flat ledge (rule R3.1) with a native, editable 45 degree chamfer as wide as the ledge sticks out, " +
+    "so the ledge prints as a slope. For an overhang limit of 45 degrees or more and a wall under the ledge at least as tall as the ledge is wide. " +
     "A chamfer that does not fit fails with nothing left in the timeline.",
   params: {
     type: "object",
@@ -315,7 +314,7 @@ physcad.commands.register({
     required: ["body"],
     additionalProperties: false,
   },
-  run: (args) => fixChamferUnderside(host, args),
+  run: fixing(fixChamferUnderside),
 });
 
 physcad.commands.register({
@@ -335,34 +334,87 @@ physcad.commands.register({
   id: "open",
   title: "Print Advisor",
   description: "Open the Print Advisor panel.",
-  run: () => physcad.ui.openPanel("panel"),
+  run: () => physcad.ui.openPanel(PANEL),
 });
-physcad.ui.addToolbarButton({ command: "open", tip: physcad.tx("Print Advisor") });
 
-const feed = createSelectionFeed({ host, send: (msg) => physcad.ui.sendToPanel("panel", msg) });
+physcad.commands.register({
+  id: "openScan",
+  title: "Scan in the panel",
+  description: "Open the Print Advisor panel and scan there. To get the findings as data use scan instead.",
+  async run() {
+    // a panel that has to open scans by itself
+    await panel.send({ type: "scan" }).catch(() => {});
+    return physcad.ui.openPanel(PANEL);
+  },
+});
+
+physcad.commands.register({
+  id: "outlines",
+  title: "Show or hide outlines",
+  description:
+    "Switch the coloured outlines of the scan findings on or off (one colour per rule); remembered on this computer. " +
+    "They are drawn only while the Print Advisor panel is open and never change the selection. Returns {on}.",
+  params: {
+    type: "object",
+    properties: { on: { type: "boolean", description: "true: show, false: hide (default: the other way than now)" } },
+    additionalProperties: false,
+  },
+  async run(args) {
+    const on = await outlines.toggle(args && args.on);
+    const told = await panel.send({ type: "outlines", on }).catch(() => false);
+    if (on && !told) await physcad.ui.toast(physcad.tx("Outlines are on: they show while the Print Advisor panel is open"), "info");
+    return { on };
+  },
+});
+
+function toolbarMenu() {
+  if (!physcad.ui.supportsToolbarItems) return {};
+  const items = [
+    { command: "open", label: "Open panel", tip: "Print setup, findings and fixes for the selection" },
+    { command: "openScan", label: "Scan", tip: "Open the panel and scan the selected or only visible body" },
+    ...(outlines.supported ? [{ command: "outlines", label: "Show/hide outlines", tip: "Coloured edges around the findings while the panel is open" }] : []),
+  ];
+  const tips = physcad.ui.supportsToolbarItemTips;
+  return { items: items.map(({ command, label, tip }) => ({ command, label: physcad.tx(label), ...(tips ? { tip: physcad.tx(tip) } : {}) })) };
+}
+physcad.ui.addToolbarButton({ command: "open", tip: physcad.tx("Print Advisor"), ...toolbarMenu() });
+
 physcad.events.on("selectionChanged", feed.onSelectionChanged);
+physcad.events.on("panelOpened", (e) => (e.panel === PANEL ? feed.push() : null));
+physcad.events.on("panelClosed", (e) => (e.panel === PANEL ? outlines.forget() : null));
+physcad.events.on("documentOpened", () => outlines.forget());
 
 physcad.commands.register({
   id: "suggest",
   title: "Print fixes for the selection",
   description:
-    "Print fixes that apply to the current selection: a hole's wall or rim edge gives that hole's R2.2 finding, a " +
-    "counterbore's wall, ceiling or rim gives its R3.5 finding, anything else gives none. A plain round hole of a " +
-    "thread size also gets a secondary item of kind \"tool\" (R5.4 rib threads, any direction), after the rule fixes, and a vertical one " +
-    "(axis within 15 degrees of the print direction, full circle, not made by this plugin) the tool \"Seam teardrop\" (R2.3); a picked flat face " +
-    "big enough for a channel (not made by this plugin's fixes, not a hole floor) gets the tool \"Zip-tie channel\" (R4.1); a picked sketch with points on a planar face (or just some of its points) gets \"Zip-tie channels at sketch points\". " +
-    "Picking a timeline feature (or group) of one of this plugin's zip-tie, rib-thread or seam-teardrop fixes gives an item of kind \"edit\" (title \"Edit: <group name>\", fix editFix) whose `options` hold the fix's current values. " +
-    "Each tool item carries `options` (name, label, kind, default, min/max/step, choices) for the fields the panel shows; the values go to the fix's command as extra args. " +
-    "A picked sharp vertical edge or bed edge gets the R2.1 item with \"Fillet/Chamfer this edge\" and \"all N like it\" fixes. " +
-    "A picked face that overhangs more than the limit gets the R3.1 item with that face's `angle`. " +
-    "Analyses only the body that owns the selection. Returns {selection, items:[{id, kind, rule, title, detail, url, body, faces, fixes}]}.",
-  run: () => suggest(host),
+    "Print fixes for the current selection. A hole, counterbore, sharp edge or overhanging face gives its finding (kind \"finding\"); a hole, " +
+    "flat face or sketch with points gives the tools that fit it (kind \"tool\"); a feature or group of one of this plugin's fixes gives its " +
+    "edit form (kind \"edit\"). Returns {selection, items:[{id, kind, rule, title, detail, url, body, faces, fixes, options}]}; pass values for " +
+    "`options` to the fix's command as extra args.",
+  params: {
+    type: "object",
+    properties: {
+      group: {
+        type: "string",
+        description:
+          "Timeline group id of one of this plugin's fixes, e.g. g42: returns that fix's edit item whatever is selected " +
+          "(without fixes, and saying so in `detail`, when it has no options)",
+      },
+    },
+    additionalProperties: false,
+  },
+  run: (args) => suggest(host, args),
 });
 
 physcad.commands.register({
   id: "selectionState",
   title: "Selection event state",
   description:
-    "What the plugin last computed and sent to its panel after a selection change: {events, at, selection, itemIds, sent, error}.",
+    "What the plugin did on the last selection change: {events, at, selection, itemIds, sent, error}. " +
+    "Events are always counted; the items are computed and sent only while the panel is open.",
   run: () => feed.state(),
 });
+
+// a plugin reloaded under an open panel hears no panelOpened
+panel.send({ type: "changed" }).catch(() => {});

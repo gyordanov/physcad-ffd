@@ -94,3 +94,33 @@ test("feed: records the event, sends the items, and reports a closed panel", asy
   assert.equal(closed.state().sent, false);
   assert.match(closed.state().error, /no panel/);
 });
+
+test("feed: a closed panel only counts the event; opening computes the current selection", async () => {
+  const host = stubHost([{ type: "face", body: "f1", face: "f2:cylinder" }]);
+  const sent = [];
+  let open = false;
+  const feed = createSelectionFeed({ host, send: async (m) => open && (sent.push(m), true), isOpen: async () => open, now: () => 42 });
+  await feed.onSelectionChanged();
+  assert.deepEqual(host.calls, [], "nothing is read");
+  assert.deepEqual(feed.state(), { events: 1, at: 42, selection: [], itemIds: [], sent: false, error: null });
+  open = true;
+  await feed.push();
+  assert.deepEqual([feed.state().events, feed.state().itemIds, feed.state().sent], [1, ["R2.2:f1:f2:cylinder"], true]);
+  assert.deepEqual(sent.map((m) => m.items.map((i) => i.id)), [["R2.2:f1:f2:cylinder"]]);
+});
+
+test("feed: a newer selection supersedes the one being computed, and a reloaded plugin's messages count as newer", async () => {
+  const sent = [];
+  const send = async (m) => (sent.push(m), true);
+  const feed = createSelectionFeed({ host: stubHost([]), send, now: () => 100 });
+  await Promise.all([feed.onSelectionChanged(), feed.onSelectionChanged()]);
+  assert.deepEqual([sent.length, feed.state().events], [1, 2]);
+  await createSelectionFeed({ host: stubHost([]), send, now: () => 5000 }).push();
+  assert.ok(sent[1].seq > sent[0].seq);
+});
+
+test("feed: a panel that closes while the items are computed is not reported as reached", async () => {
+  const feed = createSelectionFeed({ host: stubHost([]), send: async () => false });
+  await feed.onSelectionChanged();
+  assert.deepEqual([feed.state().sent, feed.state().error], [false, null]);
+});

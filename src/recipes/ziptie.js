@@ -6,6 +6,7 @@ import {
   channelVolume, channelName, channelsName, autoRunAngle, axisAngleFor, footprintSamples, checkFootprint, checkDepth, printWarnings, faceFrame,
 } from "../core/ziptie.js";
 import { readSketchPoints } from "../core/sketch-points.js";
+import { groupFix } from "../host/fix-groups.js";
 import { rollbackSketch, rollbackFinished } from "./hole-sketch.js";
 
 export const ZIPTIE_RECIPE_ID = "ziptie";
@@ -172,16 +173,16 @@ async function cutChannel(env, { at, picked }, ids) {
 
 const boundNames = (env) => ({ width: env.bindWidth ? ZIPTIE_WIDTH_PARAMETER : null, thickness: env.bindThickness ? ZIPTIE_THICKNESS_PARAMETER : null });
 
-export async function applyZipTie({ host, body, face, at, width, thickness, bridge, rotation, profile, picked }) {
+export async function applyZipTie({ host, body, face, at, width, thickness, bridge, rotation, profile, picked, groupName }) {
   if (at != null && !isPoint3(at)) throw new Error("`at` must be a point [x, y, z] on the face");
   const env = await prepare({ host, body, face, width, thickness, bridge, rotation, profile });
   const ids = [];
   try {
     const one = await cutChannel(env, { at, picked }, ids);
-    const name = channelName(env.geo);
-    const group = await host.run("timeline.group", { ids, name });
+    const name = groupName ?? channelName(env.geo);
+    const group = await groupFix(host, { ids, name, kind: "ziptie", rule: "R4.1" });
     return {
-      group: group.group, name, body, face, sketch: one.sketch, cut: one.cut, width: env.geo.width, thickness: env.geo.thickness, bridge: env.geo.bridge,
+      group, name, body, face, sketch: one.sketch, cut: one.cut, width: env.geo.width, thickness: env.geo.thickness, bridge: env.geo.bridge,
       rotation: one.rotation, at: one.at, volume: channelVolume(env.geo), dimensions: one.dimensions, bound: boundNames(env), warnings: one.warnings,
     };
   } catch (err) {
@@ -191,7 +192,7 @@ export async function applyZipTie({ host, body, face, at, width, thickness, brid
 }
 
 /** One channel at each world point of `ats` (or of `ats(env)`, once the face is known) on a planar face, in one group; any refusal leaves the timeline as it was. */
-export async function applyZipTieChannelsAt({ host, body, face, ats, width, thickness, bridge, rotation, profile, label = (i) => `Channel ${i + 1}` }) {
+export async function applyZipTieChannelsAt({ host, body, face, ats, width, thickness, bridge, rotation, profile, groupName, label = (i) => `Channel ${i + 1}` }) {
   const env = await prepare({ host, body, face, width, thickness, bridge, rotation, profile });
   const ids = [];
   const channels = [];
@@ -203,9 +204,9 @@ export async function applyZipTieChannelsAt({ host, body, face, ats, width, thic
         throw new Error(`${label(i)}: ${err.message}`);
       }
     }
-    const name = channelsName(env.geo, channels.length);
-    const group = await host.run("timeline.group", { ids, name });
-    return { group: group.group, name, env, channels, ids };
+    const name = groupName ?? channelsName(env.geo, channels.length);
+    const group = await groupFix(host, { ids, name, kind: "zipTiePoints", rule: "R4.1" });
+    return { group, name, env, channels, ids };
   } catch (err) {
     await rollbackFinished(host, ids);
     throw err;

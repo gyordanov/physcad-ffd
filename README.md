@@ -55,6 +55,9 @@ Rules and fixes:
   bore is nearest the hole (from its core drill to the bore + 0.25 mm), otherwise it is required. A hole wider than
   nominal - 2 x engagement is refused ("hole too large for ribs"). The table is the FusedFilamentDesign addon's.
   M3 note: rib diameter 10 mm is the addon's value and gives nearly flat ribs.
+  PhysCAD's own Thread and Hole tools have a printable "Nubs" style too: it widens the hole to the screw's diameter plus a little play and
+  adds 2 to 8 straight ribs reaching in to the tap drill size, as one feature. These ribs instead are cut around the hole as it is, as arcs of
+  circles from the addon's table, with a round lead-in at the entrance, in sketches whose dimensions stay editable.
 
 - **R4.1 Zip-tie channel** ("Use zip tie channels to fasten cables to a part.", a tool, never a scan finding): the article's channel
   is a section of a hollow cylinder; its drawing gives 3.5 mm wide, 1.5 mm thick, 5.5 mm across for a 100 mm tie, and the addon's
@@ -108,9 +111,14 @@ Rules and fixes:
 
 ## Use
 
-Right-hand panel "Print Advisor" (toolbar button): a collapsed **Print setup** block (print direction, layer height, nozzle, fillet radius, chamfer size, overhang limit; its title line shows the current values), **Scan**,
+Right-hand panel "Print Advisor" (toolbar button; hovering it offers **Open panel**, **Scan** and **Show/hide outlines** where PhysCAD supports toolbar menus): a collapsed **Print setup** block (print direction, layer height, nozzle, fillet radius, chamfer size, overhang limit; its title line shows the current values), **Scan**,
 and a findings list with **Show** (select and fit the faces) and **Fix**. A finding with several fixes
 shows one button each, the recommended one highlighted.
+
+**Outlines.** While the panel is open, a scan outlines the edges of all its findings in the model, one colour per rule (the finding cards carry
+the same colour on their left edge); the selection is not touched. The **Outlines** switch turns them off and on and is remembered on this computer.
+They are redrawn after a fix or a scan, and taken away when the panel closes or another document comes to the front. A scan run by an AI
+while the panel is closed draws nothing.
 
 The **Selection** section at the top follows what you click (PhysCAD's own context actions cannot be extended
 by plugins, so the fixes show up here): click a hole's wall or its rim edge to get that hole's finding with its
@@ -126,24 +134,28 @@ The `suggest` items carry the same description as `options` (`{name, label, kind
 
 **Editing a fix.** Select one of Print Advisor's features in the timeline (any feature of a zip-tie channel, zip-tie channels group, rib threads or
 seam teardrop group, or the group itself) to change its options: the Selection section shows "Edit: <group name>" with the same fields as when the fix
-was made, filled with its current values (read back from the sketch dimensions, the hole and the group name; nothing extra is stored in the file), and
+was made, filled with its current values (read back from the sketch dimensions, the hole and the group name), and
 **Apply changes**. The fix is rebuilt in a new group as if it had been made with the new options (the name follows the sizes, e.g. "Zip-tie channel 4.5×2 (R4.1)" or
-"Rib threads M4 (R5.4)"), the old one is removed, and everything stays one undo step. A value that is refused shows its message and leaves the document as it was.
+"Rib threads M4 (R5.4)"; a name you gave the group yourself is kept), the old one is removed, and everything stays one undo step. A value that is refused shows its message and leaves the document as it was.
 A zip-tie size that follows its document parameter keeps following it unless you change it. Fillets, chamfers, teardrops, roofs and counterbore bridges have no options, so they offer no edit.
-Command: `editFix {group | feature, width?, thickness?, bridge?, rotation?, size?, angle?, doubleSided?}` (only the options that fit the fix are accepted); `suggest` returns the form as an item of kind `edit`.
+Double-clicking a fix's tile in the timeline opens the panel with the same form straight away, whatever is selected; it stays until you select something else.
+A fix without options says so there.
+Each group a fix makes stores which fix it is (`{v, kind, rule}`, no sizes), so it can be renamed and still be edited and left alone by scans. Groups from
+version 0.1.0 have no such data and are recognised by their name, as before.
+Command: `editFix {group | feature, width?, thickness?, bridge?, rotation?, size?, angle?, doubleSided?}` (only the options that fit the fix are accepted); `suggest` returns the form as an item of kind `edit`, and `suggest {group}` that of one fix without a selection.
 
 **Zip-tie channels at sketch points.** Select a sketch (its feature, a profile, or some of its points) lying on a flat face of a body to get
 "Tool: Zip-tie channels at sketch points" with the zip-tie fields. It cuts one channel per sketch point (construction points count, circles and
 other geometry do not) in ONE group, e.g. "Zip-tie channels ×3 3.5×1.5 (R4.1)". Picking only some points of the sketch uses just those. It is refused,
 leaving the timeline untouched, when the sketch has no points, is not on a planar face of a body (an origin plane does not count), or a channel
 does not fit or overlaps another (the message names the point). The channels are placed once; they do not follow the points if the sketch is edited later.
-No prior scan is needed (only the body you picked is analysed). The main script pushes each selection change to
-the panel; the panel also polls the selection as a fallback.
+No prior scan is needed (only the body you picked is analysed). While the panel is open the main script works out the fixes for each
+selection change and pushes them to the panel; while it is closed nothing is analysed. If no push arrives the panel asks for the fixes itself.
 
 Commands for the AI/MCP: `setup`, `scan`, `suggest` (print fixes for the current selection:
 `{selection, items:[{id, rule, title, detail, body, faces, fixes}]}`), `selectionState` (what the last
-selection event computed and sent to the panel: `{events, at, selection, itemIds, sent, error}`),
-`fixTeardrop`, `fixRoofBridge`, `fixCounterboreBridges`, `fixRibThreads`, `fixSeamTeardrop`, `addZipTieChannel`, `addZipTieChannelsAtPoints`, `editFix`, `fixFilletVertical`, `fixChamferBottom`, `fixChamferUnderside`, `show` (faces and edges), `open`.
+selection event computed and sent to the panel: `{events, at, selection, itemIds, sent, error}`; with the panel closed only the events are counted),
+`fixTeardrop`, `fixRoofBridge`, `fixCounterboreBridges`, `fixRibThreads`, `fixSeamTeardrop`, `addZipTieChannel`, `addZipTieChannelsAtPoints`, `editFix`, `fixFilletVertical`, `fixChamferBottom`, `fixChamferUnderside`, `show` (faces and edges), `open`, `openScan` (open the panel and scan there), `outlines {on?}` (show, hide or toggle the outlines).
 `scan` takes an optional `rules` list of rule ids (default all: R2.2, R3.5, R2.1, R3.1, in that order) and returns
 `{profile, sizes, overhang, body, findings}`. Clicking a face that overhangs gives the R3.1 item with that face's `angle`.
 
@@ -153,20 +165,24 @@ category "Print"), so it travels with the file. Defaults: layer 0.2, nozzle 0.4,
 ## Install / dev load
 
     node scripts/build.mjs        # src/ -> main.js (one script, no dependencies)
+    node scripts/package.mjs      # builds, then writes dist/print-advisor-<version>.physcadplugin
 
 Then in PhysCAD load this folder as a dev plugin (Plugins > load folder, approve the permissions).
-`plugin.json` `devIgnore` keeps `src/`, `tests/`, `scripts/`, `docs/` out of the load.
+`plugin.json` `devIgnore` keeps `src/`, `tests/`, `scripts/`, `docs/`, `dist/` out of the load.
+The package is a zip of a fixed list of files (`plugin.json`, `main.js`, `panel.html`, `panel.js`, `icon.svg`, `LICENSE`, `NOTICE`), the same bytes for
+the same files; packing fails when one of them, or a file `plugin.json` names, is missing.
+On a PhysCAD without toolbar menus, outlines or timeline group data the plugin works without them.
 
 ## Layout
 
 - `src/core` pure maths, print profile, hole analysis, rule registry (host-free)
-- `src/host` the only code that calls PhysCAD: `run(command, args)` adapters (plugin; MCP HTTP for tests)
-- `src/rules` scan rules, `src/recipes` fixes, `src/app` the commands and the selection feed as host-agnostic functions
-- `src/main.entry.js` registers commands, toolbar button and the selection feed
+- `src/host` the only code that calls PhysCAD: `run(command, args)` adapters (plugin; MCP HTTP for tests) and the fixes' timeline groups with their data
+- `src/rules` scan rules, `src/recipes` fixes, `src/app` the commands, the selection feed and the outlines as host-agnostic functions
+- `src/main.entry.js` registers commands, the toolbar button with its menu, and the event handlers
 
 ## Tests
 
-    node --test 'tests/unit/*.test.mjs'     # pure maths, plugin.json rules, bundle
+    node --test 'tests/unit/*.test.mjs'     # pure maths, plugin.json rules, bundle, panel, package
     node --test --test-concurrency=1 'tests/live/*.test.mjs'     # real PhysCAD over MCP (http://127.0.0.1:47173/mcp), scratch tab only
 
 The live tests refuse any write unless the active tab is their own scratch tab, and restore the
@@ -174,10 +190,10 @@ user's tab afterwards. Run the live files one at a time (`--test-concurrency=1`)
 Set `PHYSCAD_MCP_URL` for another port.
 `tests/live/sandbox.test.mjs` runs the plugin's own commands through the app (`plugins_run`) and
 skips unless the plugin is loaded with "Offer its commands to the AI" on; the host adapter allows only
-`plugins_list` and `plugins_run` of this plugin's commands (never `open`) besides its usual guard.
+`plugins_list` and `plugins_run` of this plugin's commands (never `open`, `openScan` or `outlines`) besides its usual guard.
 
 ## Credits and licence
 
 Rules, ids, titles and anchors: Rahix, ["Design for 3D printing"](https://blog.rahix.de/design-for-3d-printing).
 Ideas, the rib-thread size table (`src/core/ribthreads.js`), the zip-tie channel defaults (`src/core/ziptie.js`) and the seam teardrop's 120 deg default (`src/core/seam.js`) from the FusedFilamentDesign FreeCAD addon by Rahix,
-licensed LGPL-2.1-or-later. This plugin is licensed **LGPL-2.1-or-later**.
+licensed LGPL-2.1-or-later. This plugin is licensed **LGPL-2.1-or-later**; its full source is at https://github.com/gyordanov/physcad-ffd. See `NOTICE` and `LICENSE`, both in the package.

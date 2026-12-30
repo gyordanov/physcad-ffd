@@ -118,14 +118,20 @@ test("selection drives suggest and the selection event reaches the plugin", asyn
       const before = (await plug("selectionState")).events;
       await host.run("selection.set", { items });
       let state;
+      // nothing is sent while the panel is closed, so the wait for a delivery is short once the event was counted
       for (let i = 0; i < 30; i++) {
         state = await plug("selectionState");
-        if (state.events > before && (state.sent || state.error)) break;
+        if (state.events > before && (state.sent || state.error || i >= 5)) break;
         await new Promise((r) => setTimeout(r, 200));
       }
       return { state, suggested: await plug("suggest") };
     };
     const face = (name) => [{ type: "face", body, face: name }];
+    // items are computed for an open panel only; whether the person has it open is not up to this test
+    const assertState = (state, suggested, what) => {
+      if (state.sent) assert.deepEqual(state.itemIds, suggested.items.map((i) => i.id), `${what}: event path computed the same items`);
+      else assert.deepEqual([state.selection, state.itemIds], [[], []], `${what}: nothing computed for a closed panel`);
+    };
 
     for (const [what, items, rule] of [
       ["hole wall", face(hole.faces[0]), "R2.2"],
@@ -136,7 +142,7 @@ test("selection drives suggest and the selection event reaches the plugin", asyn
     ]) {
       const { state, suggested } = await pick(items);
       assert.deepEqual(suggested.items.map((i) => i.rule), [rule], what);
-      assert.deepEqual(state.itemIds, suggested.items.map((i) => i.id), `${what}: event path computed the same items`);
+      assertState(state, suggested, what);
       assert.equal(state.error, null, what);
     }
     const holePick = await pick(face(hole.faces[0]));
@@ -147,7 +153,7 @@ test("selection drives suggest and the selection event reaches the plugin", asyn
     // a big flat face carries no rule item, only the zip-tie channel tool
     assert.deepEqual(plain.suggested.items.filter((i) => i.kind !== "tool"), []);
     assert.deepEqual(plain.suggested.items.map((i) => i.rule), ["R4.1"]);
-    assert.deepEqual(plain.state.itemIds, plain.suggested.items.map((i) => i.id));
+    assertState(plain.state, plain.suggested, "plain face");
     assert.ok(plain.state.events > holePick.state.events, "the selection event fired again");
     const none = await pick([]);
     assert.deepEqual(none.suggested, { selection: [], items: [] });
@@ -533,6 +539,74 @@ test("editing an applied fix through the plugin's commands: edit item, apply, re
     assert.deepEqual([await volume(body), await ids()], before, "a refused edit leaves the timeline as it was");
     assert.deepEqual(await groupNames(), [edited.name]);
     assert.ok(v1 > 0);
+    await host.run("selection.set", { items: [] });
+  } finally {
+    const after = await host.cleanup(userTab);
+    assert.equal(after.active, userTab, "user's tab is active again");
+    assert.ok(after.tabs.every((x) => !x.scratch), "no scratch tab left");
+  }
+});
+
+test("group data through the plugin's commands: stored on each fix, a renamed group stays editable by id and out of scans", async (t) => {
+  const host = createMcpHost({ url: URL });
+  const plugin = ((await host.run("plugins.list", {})).plugins || []).find((p) => p.id === PLUGIN);
+  if (!plugin || !plugin.ai || !(plugin.commands || []).some((c) => /outlines$/.test(String(c.id || c)))) {
+    t.skip("Print Advisor 0.2.0 is not loaded with AI commands on");
+    return;
+  }
+  const plug = async (name, args = {}) => {
+    const answer = await host.run("plugins.run", { command: P + name, args });
+    return answer && typeof answer === "object" && "result" in answer ? answer.result : answer;
+  };
+  const volume = async (body) => (await host.run("inspect.body", { body, summary: true })).massProps.volume;
+  const groups = async () => (await host.run("document.get", {})).featureGroups || [];
+  const findingIds = async (body) => (await plug("scan", { body })).findings.map((f) => f.id).sort();
+  const userTab = (await host.listTabs()).active;
+  try {
+    await host.createScratch("ffd-group-data");
+    const body = (await host.run("model.box", { origin: [0, 0, 0], size: [40, 30, 15] })).createdBodies[0];
+    const flat = await host.run("model.cylinder", { origin: [6, -1, 7], axis: [0, 1, 0], radius: 2, height: 32, operation: "cut" });
+    await plug("setup", { layer: 0.2, nozzle: 0.4, up: "+Z" });
+    const teardrop = await plug("fixTeardrop", { body, face: `${flat.id}:cylinder` });
+    const baseline = await findingIds(body);
+    const v0 = await volume(body);
+    const made = await plug("addZipTieChannel", { body, face: `${body}:+z`, at: [25, 15, 15] });
+
+    const stored = async (id) => {
+      const file = JSON.parse((await host.run("document.getJson", {})).json);
+      return file.featureGroups.find((g) => g.id === id).plugin.data;
+    };
+    assert.deepEqual(await stored(made.group), { v: 1, kind: "ziptie", rule: "R4.1" });
+    assert.deepEqual(await stored(teardrop.group), { v: 1, kind: "teardrop", rule: "R2.2" });
+
+    await host.run("timeline.renameGroup", { id: made.group, name: "cable A" });
+    await host.run("selection.set", { items: [] });
+    assert.deepEqual(await findingIds(body), baseline, "a renamed channel is still left alone by the scan");
+    const [form] = (await plug("suggest", { group: made.group })).items;
+    assert.equal(form.title, "Edit: cable A");
+    assert.deepEqual(form.options.map((o) => [o.name, o.default]), [["width", 3.5], ["thickness", 1.5], ["bridge", 2.5], ["rotation", 0]]);
+
+    const edited = await plug(form.fixes[0].command, { ...form.fixes[0].args, width: 5 });
+    assert.equal(edited.name, "cable A", "the person's name is kept");
+    closeTo(v0 - (await volume(body)), channelVolume(channelGeometry({ ...DEFAULT_ZIPTIE, width: 5 })), 1e-6, "edited channel");
+    assert.deepEqual((await groups()).map((g) => g.name).sort(), ["Teardrop Ø4 (R2.2)", "cable A"]);
+    assert.deepEqual(await stored(edited.group), { v: 1, kind: "ziptie", rule: "R4.1" });
+    assert.equal((await plug("suggest", { group: edited.group })).items[0].options[0].default, 5, "the form follows the new group");
+    await assert.rejects(plug("suggest", { group: made.group }), /not one of Print Advisor's fixes/);
+
+    const [fixed] = (await plug("suggest", { group: teardrop.group })).items;
+    assert.deepEqual([fixed.title, fixed.fixes], ["Edit: Teardrop Ø4 (R2.2)", []]);
+    assert.match(fixed.detail, /no options/);
+
+    // the app also keeps undo entries for the selection and the open sketch; the first one that changes the part takes the whole edit back
+    const editedVolume = await volume(body);
+    for (let i = 0; i < 5 && (await volume(body)) === editedVolume; i++) await host.run("edit.undo", {});
+    assert.ok((await groups()).some((g) => g.id === made.group), "undo brings the old group back");
+    closeTo(v0 - (await volume(body)), channelVolume(channelGeometry(DEFAULT_ZIPTIE)), 1e-6, "channel after undo");
+
+    // control: without its group the same channel is no longer known as ours and does get reported
+    await host.run("timeline.ungroup", { id: made.group });
+    assert.notDeepEqual(await findingIds(body), baseline);
     await host.run("selection.set", { items: [] });
   } finally {
     const after = await host.cleanup(userTab);

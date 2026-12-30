@@ -4,6 +4,7 @@
 import { fmt } from "../core/vec.js";
 import { findCounterbores, stripArea } from "../core/counterbore.js";
 import { analyzeAllHoles } from "../rules/holes.js";
+import { groupFix } from "../host/fix-groups.js";
 import { rollbackSketch, rollbackFinished } from "./hole-sketch.js";
 
 export const COUNTERBORE_RECIPE_ID = "counterbore";
@@ -91,8 +92,8 @@ export async function applyCounterboreBridges({ host, body, face, profile }) {
     checkCut(strip, "strip");
 
     const name = `Counterbore bridges Ø${fmt(d)} (R3.5)`;
-    const group = await host.run("timeline.group", { ids, name });
-    return { group: group.group, name, sketches: [stripSketchId, squareSketchId], extrudes: [square.id, strip.id], face, body, counterbore: cb.name, hole: small.name, ceiling };
+    const group = await groupFix(host, { ids, name, kind: "counterbore", rule: "R3.5" });
+    return { group, name, sketches: [stripSketchId, squareSketchId], extrudes: [square.id, strip.id], face, body, counterbore: cb.name, hole: small.name, ceiling };
   } catch (err) {
     if (state.active) await rollbackSketch(host, state);
     await rollbackFinished(host, ids);

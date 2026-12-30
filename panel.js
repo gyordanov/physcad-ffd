@@ -1,4 +1,5 @@
-// Print Advisor panel: print setup, Scan, and a findings list with Show / Fix.
+// Print Advisor panel: print setup, Scan, a findings list with Show / Fix, and the fixes or edit form for what is picked.
+// SPDX-License-Identifier: LGPL-2.1-or-later
 const $ = (id) => document.getElementById(id);
 const upEl = $("up");
 const layerEl = $("layer");
@@ -11,11 +12,19 @@ const statusEl = $("status");
 const listEl = $("findings");
 const selEl = $("selection");
 const setupSummaryEl = $("setup-summary");
+const outlinesEl = $("outlines");
 let activeId = null;
 let selToken = 0;
+let scanToken = 0;
 let lastSeq = 0;
-let pollSig = null;
 let findings = [];
+let fixing = false;
+
+/** Outline colour per rule, as in src/core/outlines.js. */
+const RULE_COLORS = { "R2.1": "#00a3a3", "R2.2": "#e0218a", "R3.1": "#e03131", "R3.5": "#8a4fff" };
+
+// The fix whose tile was double-clicked, {id, features}: its form shows until something else is picked.
+let form = physcad.panel.group ? { id: physcad.panel.group.id, features: physcad.panel.group.features || [] } : null;
 
 const UP_NAMES = { "1,0,0": "+X", "-1,0,0": "-X", "0,1,0": "+Y", "0,-1,0": "-Y", "0,0,1": "+Z", "0,0,-1": "-Z" };
 
@@ -88,7 +97,12 @@ function fixButtons(f, extraArgs = () => ({})) {
     if (fix.recommended) btn.className = "primary";
     btn.textContent = fix.title;
     btn.addEventListener("click", async () => {
-      await run(() => physcad.commands.run(fix.command, { ...fix.args, ...extraArgs() }));
+      fixing = true;
+      const made = await run(() => physcad.commands.run(fix.command, { ...fix.args, ...extraArgs() }));
+      // an edit rebuilds the fix in a new group
+      if (form && made && made.replaced === form.id) form = { id: made.group, features: [] };
+      fixing = false;
+      if (made === null) return; // refused: nothing changed, so its message and the typed values stay
       await doScan();
       await refreshSelection();
     });
@@ -101,7 +115,7 @@ function renderSelection(res) {
   selEl.replaceChildren();
   const head = document.createElement("div");
   head.className = "rule";
-  head.textContent = "Selection";
+  head.textContent = form ? "Editing" : "Selection";
   selEl.append(head);
   const items = (res && res.items) || [];
   if (!items.length) {
@@ -147,12 +161,11 @@ function applySuggest(res) {
   if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
 }
 
-const selectionSig = (sel) => JSON.stringify(sel || []);
-
 async function refreshSelection() {
   const token = ++selToken;
+  clearTimeout(pushTimer);
   try {
-    const res = await physcad.commands.run("suggest", {});
+    const res = await physcad.commands.run("suggest", form ? { group: form.id } : {});
     if (token !== selToken) return;
     applySuggest(res);
   } catch (e) {
@@ -160,25 +173,57 @@ async function refreshSelection() {
   }
 }
 
-// Fallback for hosts that do not deliver the main script's push: poll the selection and refresh on change.
-async function pollSelection() {
-  try {
-    const sel = await physcad.commands.run("selection.get", {});
-    const sig = selectionSig((sel.selection || []).map((s) => ({ type: s.type, body: s.body, face: s.face, edge: s.edge, sketch: s.sketch, id: s.id, region: s.region })));
-    if (sig !== pollSig) {
-      pollSig = sig;
-      await refreshSelection();
-    }
-  } catch {
-    /* try again next tick */
-  }
+// The main script pushes each selection's result; when nothing comes within this time the panel asks for it itself.
+const PUSH_WAIT_MS = 1500;
+let pushTimer = null;
+
+function awaitPush() {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(refreshSelection, PUSH_WAIT_MS);
 }
+
+const pickSig = (picks) => JSON.stringify((picks || []).map((s) => [s.type, s.body, s.face, s.edge, s.sketch, s.id, s.region]));
+let pickedSig = null;
+
+/** True while what is picked says nothing against the open form: nothing at all, or only the fix itself. */
+const keepsForm = (e) => !(e.components || []).length && (e.picks || []).every((s) => s.type === "feature" && (s.id === form.id || form.features.includes(s.id)));
+
+function onSelectionChanged(e) {
+  const sig = pickSig(e.picks);
+  const repicked = sig !== pickedSig;
+  pickedSig = sig;
+  if (form) {
+    // rebuilding a fix moves the selection by itself
+    if (fixing || !repicked || keepsForm(e)) return;
+    leaveForm();
+  }
+  awaitPush();
+}
+
+function leaveForm() {
+  form = null;
+  selToken++; // an answer still on its way was for the form
+}
+
+/** Group ids mean something else in another document. */
+function onDocumentOpened() {
+  if (!form) return;
+  leaveForm();
+  refreshSelection();
+}
+
+async function rememberPicked() {
+  const sel = await physcad.commands.run("selection.get", {}).catch(() => null);
+  if (pickedSig === null && sel) pickedSig = pickSig(sel.selection);
+}
+
 function render() {
   listEl.replaceChildren();
   for (const f of findings) {
     const card = document.createElement("div");
     card.className = "finding" + (f.id === activeId ? " active" : "");
     card.dataset.id = f.id;
+    if (RULE_COLORS[f.rule]) card.style.borderLeftColor = RULE_COLORS[f.rule];
     const rule = document.createElement("div");
     rule.className = "rule";
     rule.textContent = f.rule;
@@ -212,19 +257,24 @@ async function run(fn) {
 }
 
 async function doScan() {
+  const token = ++scanToken;
   scanBtn.disabled = true;
   setStatus("");
   try {
     const res = await physcad.commands.run("scan", {});
+    if (token !== scanToken) return;
     findings = res.findings;
     applyProfile(res.profile, res.sizes, res.overhang);
     setStatus(findings.length ? "" : "No problems found.");
   } catch (e) {
+    if (token !== scanToken) return;
     findings = [];
     setStatus(e.message);
   } finally {
-    scanBtn.disabled = false;
-    render();
+    if (token === scanToken) {
+      scanBtn.disabled = false;
+      render();
+    }
   }
 }
 
@@ -236,14 +286,53 @@ async function saveSetup() {
 scanBtn.addEventListener("click", doScan);
 for (const el of [upEl, layerEl, nozzleEl, filletEl, chamferEl, overhangEl]) el.addEventListener("change", saveSetup);
 
-physcad.panel.onMessage((msg) => {
-  if (!msg || msg.type !== "suggest" || msg.seq < lastSeq) return;
+function onSuggest(msg) {
+  if (form || msg.seq < lastSeq) return;
   lastSeq = msg.seq;
   selToken++;
-  pollSig = selectionSig(msg.selection);
+  clearTimeout(pushTimer);
   applySuggest(msg);
+}
+
+/** Something outside the panel changed the part: list, outlines and form are read again. */
+async function onChanged() {
+  if (fixing) return;
+  await doScan();
+  await refreshSelection();
+}
+
+const MESSAGES = {
+  suggest: onSuggest,
+  scan: doScan,
+  changed: onChanged,
+  outlines: (msg) => {
+    outlinesEl.value = msg.on ? "on" : "off";
+  },
+};
+physcad.panel.onMessage((msg) => {
+  if (msg && Object.hasOwn(MESSAGES, msg.type)) MESSAGES[msg.type](msg);
 });
 
+async function startOutlines() {
+  if (!(physcad.view && physcad.view.highlight)) {
+    $("outlines-row").hidden = true;
+    return;
+  }
+  outlinesEl.addEventListener("change", () => run(() => physcad.commands.run("outlines", { on: outlinesEl.value === "on" })));
+  const on = physcad.storage ? await physcad.storage.get("outlines").catch(() => null) : null;
+  outlinesEl.value = on === false ? "off" : "on";
+}
+
+if (physcad.events) {
+  physcad.events.on("selectionChanged", onSelectionChanged);
+  physcad.events.on("documentOpened", onDocumentOpened);
+}
+startOutlines();
 renderSelection(null);
-doScan().then(() => pollSelection());
-setInterval(pollSelection, 800);
+if (form) {
+  rememberPicked();
+  refreshSelection();
+} else {
+  awaitPush();
+}
+doScan();

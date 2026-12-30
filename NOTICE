@@ -1,0 +1,10 @@
+Print Advisor, a plugin for PhysCAD
+Licence: LGPL-2.1-or-later (see LICENSE)
+Full source: https://github.com/gyordanov/physcad-ffd
+
+The rib-thread size table (src/core/ribthreads.js) and its aliases come from the
+FusedFilamentDesign FreeCAD addon by Rahix, licensed LGPL-2.1-or-later:
+https://github.com/Rahix/FusedFilamentDesign
+
+The design rules and their wording come from Rahix's article "Design for 3D printing":
+https://blog.rahix.de/design-for-3d-printing

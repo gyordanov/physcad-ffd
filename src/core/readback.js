@@ -1,30 +1,25 @@
-// Reads an applied fix's options back from the document: its group name and the sketches inside it. Pure, host-free.
-// Nothing is stored for this: the sketch dimensions and the hole circle are the record.
+// Reads an applied fix's options back from the sketches inside its group. Pure, host-free.
+// No sizes are stored for this: the sketch dimensions and the hole circle are the record.
 import { DEG } from "./vec.js";
 import { faceFrame } from "./ziptie.js";
 import { normalizeRotation } from "./seam.js";
 import { RIB_TABLE, findRibSize } from "./ribthreads.js";
+import { fixOfGroup, isEditableKind } from "./fix-groups.js";
 
-/** Edit kinds by group name: the names the recipes give their groups. */
-const GROUP_KINDS = [
-  { kind: "zipTiePoints", re: /^Zip-tie channels ×\d+ .*\(R4\.1\)$/ },
-  { kind: "ziptie", re: /^Zip-tie channel \d.*\(R4\.1\)$/ },
-  { kind: "ribthreads", re: /^Rib threads \S+ \(R5\.4\)$/ },
-  { kind: "seamTeardrop", re: /^Seam teardrop .*\(R2\.3\)$/ },
-];
-
-export const editKindOfName = (name) => (GROUP_KINDS.find((k) => k.re.test(String(name || ""))) || {}).kind || null;
-
-/** Editable fix groups (id, name, kind, features) that contain any of the picked feature ids, or are one of them; each once. */
-export function editableGroups(doc, pickedIds) {
-  const picked = new Set(pickedIds || []);
+/** This plugin's fix groups in the document: {id, name, kind, rule, features}. */
+export function fixGroups(doc) {
   const out = [];
   for (const g of (doc && doc.featureGroups) || []) {
-    const features = (g.features || []).map((f) => (typeof f === "string" ? f : f.id));
-    const kind = editKindOfName(g.name);
-    if (kind && (picked.has(g.id) || features.some((f) => picked.has(f)))) out.push({ id: g.id, name: g.name, kind, features });
+    const fix = fixOfGroup(g);
+    if (fix) out.push({ id: g.id, name: g.name, ...fix, features: (g.features || []).map((f) => (typeof f === "string" ? f : f.id)) });
   }
   return out;
+}
+
+/** Editable fix groups that contain any of the picked feature ids, or are one of them; each once. */
+export function editableGroups(doc, pickedIds) {
+  const picked = new Set(pickedIds || []);
+  return fixGroups(doc).filter((g) => isEditableKind(g.kind) && (picked.has(g.id) || g.features.some((f) => picked.has(f))));
 }
 
 const roundTo = (v, places = 4) => Math.round(v * 10 ** places) / 10 ** places;

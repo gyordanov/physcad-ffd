@@ -3,15 +3,16 @@ import { fmt, vdot, vscale, vcross } from "../core/vec.js";
 import { readSketchPoints } from "../core/sketch-points.js";
 import { ruleInfo } from "../core/rules.js";
 import { faceFeature, featureOwners } from "../core/overhang.js";
+import { readDocument } from "../host/fix-groups.js";
 import { zipTieOptions } from "../core/options.js";
 import { DEFAULT_ZIPTIE, ON_FACE_TOL, BORDER_MARGIN, zipTieFromParameters, channelGeometry, channelFootprint, autoRunAngle, footprintSamples, faceFrame, sketchXDir } from "../core/ziptie.js";
 
 export const ZIPTIE_RULE_ID = "R4.1";
 
-/** Ids of the features a zip-tie channel made (named "(R4.1)", alone or through their group); empty when the timeline cannot be read. */
+/** Ids of the features a zip-tie channel made (by their group's data, else a name ending in "(R4.1)"); empty when the timeline cannot be read. */
 export async function channelFeatureIds(host) {
   try {
-    const owners = featureOwners(await host.run("document.get", {}));
+    const owners = featureOwners(await readDocument(host));
     return new Set([...owners].filter(([, rule]) => rule === ZIPTIE_RULE_ID).map(([id]) => id));
   } catch {
     return new Set();
@@ -34,7 +35,7 @@ export async function zipTieOffers({ host, body, picked, holes, profile }) {
   const list = await host.run("parameters.list", {});
   const geo = channelGeometry({ ...zipTieFromParameters(list.parameters ?? list), bridge: DEFAULT_ZIPTIE.bridge });
   const need = channelFootprint(geo);
-  const owners = featureOwners(await host.run("document.get", {}));
+  const owners = featureOwners(await readDocument(host));
   const floors = holeFloors(holes);
   const res = await host.run("inspect.body", { body, faces: { names }, edges: false });
   const info = ruleInfo(ZIPTIE_RULE_ID);

@@ -49,7 +49,7 @@ test("plugins.run: own commands only, never open, and only with the scratch tab 
     app.active = "t2";
     await host.run("plugins.run", { command: OWN + "scan", args: {} });
     assert.equal(app.calls.at(-1), "plugins_run");
-    for (const command of [OWN + "open", "plugin.other.plugin.scan", "document.save", undefined]) {
+    for (const command of [OWN + "open", OWN + "openScan", OWN + "outlines", "plugin.other.plugin.scan", "document.save", undefined]) {
       await assert.rejects(() => host.run("plugins.run", { command }), (e) => e instanceof GuardError && /limited to/.test(e.message));
     }
   } finally {

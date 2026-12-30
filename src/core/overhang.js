@@ -1,6 +1,7 @@
 // Overhang classification for R3.1 (avoid support material): which faces lean below the print direction by more than
 // the limit. Pure maths on inspect.body faces and edges plus normals the caller sampled; no host access.
 import { vsub, vscale, vdot, vcross, vnorm, vlen, vperp, DEG } from "./vec.js";
+import { fixOfGroup, ruleOfName } from "./fix-groups.js";
 import { tiltBelowDeg, isPlane, lineDirection } from "./edges.js";
 
 export const OVERHANG_PARAMETER = "ffd_overhang";
@@ -34,16 +35,16 @@ export function overhangParameterSet(deg = DEFAULT_OVERHANG) {
 export const faceFeature = (name) => (/^(f\d+)/.exec(String(name)) || [])[1];
 
 /**
- * Rule id (from a trailing "(R2.2)" in the name) per feature id, for features that a fix of this plugin made: the
- * feature's own name or the name of the timeline group it sits in.
+ * Rule id per feature id, for features that a fix of this plugin made: from the data or name of the timeline group it
+ * sits in, else from a trailing "(R2.2)" in its own name.
  */
 export function featureOwners(doc) {
   const owners = new Map();
-  const rule = (name) => (/\((R\d+\.\d+)\)\s*$/.exec(String(name || "")) || [])[1];
-  for (const t of (doc && doc.timeline) || []) if (rule(t.name)) owners.set(t.id, rule(t.name));
+  for (const t of (doc && doc.timeline) || []) if (ruleOfName(t.name)) owners.set(t.id, ruleOfName(t.name));
   for (const g of (doc && doc.featureGroups) || []) {
-    if (!rule(g.name)) continue;
-    for (const f of g.features || []) owners.set(typeof f === "string" ? f : f.id, rule(g.name));
+    const fix = fixOfGroup(g);
+    if (!fix) continue;
+    for (const f of g.features || []) owners.set(typeof f === "string" ? f : f.id, fix.rule);
   }
   return owners;
 }

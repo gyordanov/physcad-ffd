@@ -11,7 +11,7 @@ import { zipTieOffers, zipTieSketchOffer } from "../rules/r4-1-zip-tie.js";
 import { zipTieFromParameters, zipTieParameterSets } from "../core/ziptie.js";
 import { loadEdgeModel, edgeSelectionItems } from "../rules/r2-1-edges.js";
 import { RECIPES } from "../recipes/index.js";
-import { editItems, applyEdit } from "./edit.js";
+import { editItems, fixGroupItem, applyEdit } from "./edit.js";
 import { normalizeSelection, bodiesToAnalyse, matchFindings, toItem, sketchPicks } from "../core/select.js";
 
 export async function loadProfile(host) {
@@ -179,8 +179,9 @@ export async function show(host, args) {
   return { selected: items.length };
 }
 
-/** Print fixes for what is picked right now; analyses only the bodies owning a picked face or edge. */
-export async function suggest(host) {
+/** Print fixes for what is picked right now (only the bodies owning a picked face or edge are analysed), or the edit form of the fix `group`. */
+export async function suggest(host, { group } = {}) {
+  if (group) return { selection: [], items: [await fixGroupItem(host, group)] };
   const raw = await host.run("selection.get", {});
   const selection = normalizeSelection(raw);
   const bodies = bodiesToAnalyse(selection);
