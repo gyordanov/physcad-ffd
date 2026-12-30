@@ -4,6 +4,13 @@ A PhysCAD plugin that scans a body for 3D-printing design problems and fixes the
 **native, editable timeline features** (sketch + extrude cut, grouped under a readable name).
 A part made with the plugin stays fully editable without the plugin installed.
 
+![A bracket before, scanned and fixed, with close-ups of each fix](docs/screenshots/overview.png)
+
+(The orange faces are tinted for the pictures, to show what the fixes made; the plugin does not colour them.)
+
+**Install:** download the `.physcadplugin` file from the [latest release](https://github.com/gyordanov/physcad-ffd/releases/latest)
+and install it from the file in PhysCAD's Plugin Browser.
+
 Rules and fixes:
 
 - **R2.2 Horizontal round hole**: a hole whose axis is within 15 deg of perpendicular to the print

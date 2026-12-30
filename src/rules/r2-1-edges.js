@@ -4,15 +4,28 @@ import { fmt } from "../core/vec.js";
 import { ruleInfo } from "../core/rules.js";
 import { analyseEdges, totalLength } from "../core/edges.js";
 import { DEFAULT_EDGE_SIZES } from "../core/profile.js";
-import { channelFeatureIds, isChannelFace } from "./r4-1-zip-tie.js";
+import { faceFeature, featureOwners } from "../core/overhang.js";
+import { readDocument } from "../host/fix-groups.js";
 
 export const EDGE_RULE_ID = "R2.1";
 
+/** Rules whose fixes shape the outside of the part; every other fix cuts a hole or channel. */
+const OUTSIDE_RULES = new Set([EDGE_RULE_ID, "R3.1"]);
+
+/** Ids of the features that this plugin's hole and channel fixes made; empty when the timeline cannot be read. */
+async function cutFeatureIds(host) {
+  try {
+    return new Set([...featureOwners(await readDocument(host))].filter(([, rule]) => !OUTSIDE_RULES.has(rule)).map(([id]) => id));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function loadEdgeModel(host, body, up) {
   const res = await host.run("inspect.body", { body });
-  const channel = await channelFeatureIds(host);
-  // a zip-tie channel's mouths are meant to be sharp
-  const edges = (res.edges || []).filter((e) => !(e.faces || []).some((n) => isChannelFace(channel, n)));
+  const cuts = await cutFeatureIds(host);
+  // a channel's mouths and a seam teardrop's corner are meant to be sharp
+  const edges = (res.edges || []).filter((e) => !(e.faces || []).some((n) => cuts.has(faceFeature(n))));
   return analyseEdges({ edges, faces: res.faces || [], up });
 }
 

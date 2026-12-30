@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createMcpHost } from "../../src/host/mcp-http.js";
-import { setup, scan, suggest, fixSeamTeardrop, fixRibThreads } from "../../src/app/actions.js";
+import { setup, scan, suggest, fixSeamTeardrop, fixRibThreads, fixChamferBottom } from "../../src/app/actions.js";
 import { tipVolume } from "../../src/core/teardrop.js";
 import { seamVolume, SEAM_ANGLE } from "../../src/core/seam.js";
 import { apexDistance } from "../../src/core/teardrop.js";
@@ -336,5 +336,22 @@ test("tool items carry options: seam angle/rotation/double-sided, rib size picke
     const before = await volume(host, body);
     await fixRibThreads(host, { ...rib.fixes[0].args, size: "1/4-20", rotation: 30 });
     assert.ok((await volume(host, body)) < before);
+  });
+});
+
+test("whichever way the corner points, its edges on the bed are not bottom edges: findings stay, the bottom chamfer leaves it alone", async () => {
+  await inScratch("ffd-seam-bed-edges", async (host) => {
+    const body = await box(host, [100, 60, 12]);
+    await setup(host, { layer: 0.2, nozzle: 0.4, up: "+Z" });
+    const spots = [[20, 16, 90], [80, 16, 180], [20, 44, 0], [80, 44, 45], [50, 16, 90], [50, 44, 270]];
+    const holes = [];
+    for (const [x, y] of spots) holes.push(await hole(host, [x, y, -1], [0, 0, 1], 3, 14));
+    const before = sorted((await scan(host, { body, rules: ["R2.1"] })).findings);
+    const cuts = [];
+    for (const [i, h] of holes.entries()) cuts.push(await fixSeamTeardrop(host, { body, face: `${h.id}:cylinder`, rotation: spots[i][2] }));
+    assert.deepEqual(sorted((await scan(host, { body, rules: ["R2.1"] })).findings), before);
+    const made = await fixChamferBottom(host, { body });
+    assert.equal(made.edges.length, 4, JSON.stringify(made.edges));
+    assert.equal(cuts.length, spots.length);
   });
 });
