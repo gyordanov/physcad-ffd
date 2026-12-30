@@ -1,4 +1,4 @@
-// R2.1: fillets on edges vertical to the print surface, chamfers on edges parallel to it (the bed edges).
+// R2.1: fillets on the outside corners that run along the print direction, chamfers on the edges of the bed face.
 // One finding per body and kind; a selected edge gets the matching item with a "this edge" and an "all like it" fix.
 import { fmt } from "../core/vec.js";
 import { ruleInfo } from "../core/rules.js";

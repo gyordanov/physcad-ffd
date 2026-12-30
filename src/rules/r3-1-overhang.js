@@ -1,4 +1,4 @@
-// R3.1: avoid the necessity of support material. One finding per body listing every face that leans below the print
+// R3.1: print without supports. One finding per body listing every face that leans below the print
 // direction by more than the limit (ffd_overhang), apart from what R2.1, R2.2 and R3.5 own.
 import { fmt } from "../core/vec.js";
 import { ruleInfo } from "../core/rules.js";

@@ -551,7 +551,7 @@ test("group data through the plugin's commands: stored on each fix, a renamed gr
   const host = createMcpHost({ url: URL });
   const plugin = ((await host.run("plugins.list", {})).plugins || []).find((p) => p.id === PLUGIN);
   if (!plugin || !plugin.ai || !(plugin.commands || []).some((c) => /outlines$/.test(String(c.id || c)))) {
-    t.skip("Print Advisor 0.2.0 is not loaded with AI commands on");
+    t.skip("Print Advisor is not loaded with AI commands on");
     return;
   }
   const plug = async (name, args = {}) => {

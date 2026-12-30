@@ -1,4 +1,4 @@
-// Rule metadata registry. Ids, titles and anchors follow https://blog.rahix.de/design-for-3d-printing
+// Rule metadata registry. Rule ids and anchors follow Rahix's article; titles and advice are our own words.
 
 export const ARTICLE_URL = "https://blog.rahix.de/design-for-3d-printing";
 
@@ -6,7 +6,7 @@ export const RULES = Object.freeze({
   "R2.1": Object.freeze({
     id: "R2.1",
     title: "Edge treatment",
-    advice: "Use chamfers on edges parallel to the print surface and fillets on edges vertical to it.",
+    advice: "Chamfer the edges around the face on the bed, and round the outside corners that run up along the print direction.",
     anchor: "#rule-R2.1",
     severity: "warning",
   }),
@@ -20,14 +20,14 @@ export const RULES = Object.freeze({
   "R2.3": Object.freeze({
     id: "R2.3",
     title: "Seam teardrop",
-    advice: "Use a teardrop shape for vertical holes to avoid inaccuracy due to perimeter seams.",
+    advice: "A round hole along the print direction has no corner for the layer seam; a small pointed corner takes the seam and keeps the circle true.",
     anchor: "#rule-R2.3",
     severity: "tool",
   }),
   "R3.1": Object.freeze({
     id: "R3.1",
     title: "Steep overhang",
-    advice: "Avoid the necessity of support material: keep downward faces within the overhang limit of the print direction.",
+    advice: "Keep downward faces within the overhang limit so that the part prints without supports.",
     anchor: "#rule-R3.1",
     severity: "warning",
   }),
@@ -41,7 +41,7 @@ export const RULES = Object.freeze({
   "R4.1": Object.freeze({
     id: "R4.1",
     title: "Zip-tie channel",
-    advice: "Use zip tie channels to fasten cables to a part: half a hollow cylinder under the surface, printed with its axis in the layer plane.",
+    advice: "Hold cables with a zip tie threaded through the part: a curved tunnel, half a hollow cylinder under the surface, printed with its axis in the layer plane.",
     anchor: "#rule-R4.1",
     severity: "tool",
   }),

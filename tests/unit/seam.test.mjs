@@ -77,9 +77,9 @@ test("tip regions: the tip-sized profiles without holes, one per centroid", () =
   assert.deepEqual(tipRegions(profiles, want).map((p) => p.region).sort(), ["e2+e3", "e5+e6"]);
 });
 
-test("R2.3 is a tool rule with the article's wording", () => {
+test("R2.3 is a tool rule that links to the article", () => {
   const info = ruleInfo("R2.3");
   assert.equal(info.severity, "tool");
-  assert.equal(info.advice, "Use a teardrop shape for vertical holes to avoid inaccuracy due to perimeter seams.");
+  assert.match(info.advice, /seam/);
   assert.match(info.url, /#rule-R2\.3$/);
 });

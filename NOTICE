@@ -2,9 +2,16 @@ Print Advisor, a plugin for PhysCAD
 Licence: LGPL-2.1-or-later (see LICENSE)
 Full source: https://github.com/gyordanov/physcad-ffd
 
-The rib-thread size table (src/core/ribthreads.js) and its aliases come from the
-FusedFilamentDesign FreeCAD addon by Rahix, licensed LGPL-2.1-or-later:
-https://github.com/Rahix/FusedFilamentDesign
+Third-party open-source material
+--------------------------------
+From the FusedFilamentDesign FreeCAD addon by Rahix, licensed LGPL-2.1-or-later (full text in LICENSE),
+https://github.com/Rahix/FusedFilamentDesign:
+- the rib-thread size table and its size aliases (src/core/ribthreads.js), and the rules that check rib-thread sizes
+- the zip-tie channel's default sizes (src/core/ziptie.js)
+- the seam teardrop's default angle of 120 degrees (src/core/seam.js)
+In the packaged plugin these are part of main.js.
 
-The design rules and their wording come from Rahix's article "Design for 3D printing":
-https://blog.rahix.de/design-for-3d-printing
+Credit
+------
+The design rules and their numbers follow Rahix's article "Design for 3D printing",
+https://blog.rahix.de/design-for-3d-printing. Titles and advice are in our own words.

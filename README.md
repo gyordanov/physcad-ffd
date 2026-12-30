@@ -30,7 +30,7 @@ Rules and fixes:
   higher. Heights are the document parameter `ffd_layer` (created from the profile when missing), so
   editing it rebuilds the cuts. The square is cut first (over both layers), then the strip.
 
-- **R2.3 Seam teardrop** ("Use a teardrop shape for vertical holes to avoid inaccuracy due to perimeter seams.", a tool, never a scan
+- **R2.3 Seam teardrop** (a corner for the layer seam in a vertical hole; a tool, never a scan
   finding): a perfectly round perimeter has no corner for the slicer to put the seam in, so the seam lands on the circle and distorts it;
   the article adds a corner with a 120 deg angle (not the 90 deg of the horizontal teardrop, R2.2). `fixSeamTeardrop {body, face, angle=120,
   rotation=0, doubleSided=false}` (face: the hole's cylinder): on the entry face (the opening facing the print direction most) a sketch with
@@ -66,7 +66,7 @@ Rules and fixes:
   adds 2 to 8 straight ribs reaching in to the tap drill size, as one feature. These ribs instead are cut around the hole as it is, as arcs of
   circles from the addon's table, with a round lead-in at the entrance, in sketches whose dimensions stay editable.
 
-- **R4.1 Zip-tie channel** ("Use zip tie channels to fasten cables to a part.", a tool, never a scan finding): the article's channel
+- **R4.1 Zip-tie channel** (a curved tunnel for a zip tie that holds cables; a tool, never a scan finding): the article's channel
   is a section of a hollow cylinder; its drawing gives 3.5 mm wide, 1.5 mm thick, 5.5 mm across for a 100 mm tie, and the addon's
   bridge diameter is 2.5 mm (inner radius 1.25, outer radius 2.75). The cut is half of that hollow cylinder lying along a flat face:
   two rectangular mouths (width x thickness) open onto the face, the tie goes in through one, under the bridge of material and out
@@ -84,7 +84,7 @@ Rules and fixes:
   the expected volume (another cavity in the way). Offered on selection for a flat face large enough to hold a channel at its centre,
   except faces made by this plugin's fixes and the floors of holes and counterbores. Scans ignore the channel's faces and edges.
 
-- **R2.1 Edge treatment** ("Use chamfers on edges parallel to the print surface. Use fillets on edges vertical to the print surface."), relative
+- **R2.1 Edge treatment** (chamfers around the bed face, fillets on the upright outside corners), relative
   to the print direction. One finding per body and kind, with the edge count in the detail and every edge key under `edges`
   (`show` selects them all):
   - "Round vertical edges": straight sharp convex edges between two planes within 15 deg of the print direction (outside
@@ -101,7 +101,7 @@ Rules and fixes:
   timeline. Recommended order: fillet the vertical edges first, then chamfer the bottom loop (the other order also works).
   A body with a pocket cut into the bed face reports the pocket's rim as a bottom edge too.
 
-- **R3.1 Steep overhang** ("Avoid the necessity of support material."): downward faces that lean more than the limit
+- **R3.1 Steep overhang** (print without supports): downward faces that lean more than the limit
   (`ffd_overhang`, default 45 deg from vertical) over the print direction. The article gives the rule but no angle; 45 deg
   is the plugin's default and the angle of the article's chamfers and teardrops. One finding "Steep overhangs" per body
   lists every such face (`show` selects them all) with the worst angle in the detail and each face's angle under `angles`.
@@ -201,6 +201,6 @@ skips unless the plugin is loaded with "Offer its commands to the AI" on; the ho
 
 ## Credits and licence
 
-Rules, ids, titles and anchors: Rahix, ["Design for 3D printing"](https://blog.rahix.de/design-for-3d-printing).
+The rules and their numbers follow Rahix's article ["Design for 3D printing"](https://blog.rahix.de/design-for-3d-printing); titles and advice are in our own words.
 Ideas, the rib-thread size table (`src/core/ribthreads.js`), the zip-tie channel defaults (`src/core/ziptie.js`) and the seam teardrop's 120 deg default (`src/core/seam.js`) from the FusedFilamentDesign FreeCAD addon by Rahix,
 licensed LGPL-2.1-or-later. This plugin is licensed **LGPL-2.1-or-later**; its full source is at https://github.com/gyordanov/physcad-ffd. See `NOTICE` and `LICENSE`, both in the package.
